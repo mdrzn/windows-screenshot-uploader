@@ -13,7 +13,8 @@
     <Product>Screenshot Uploader</Product>
     <AssemblyTitle>Screenshot Uploader</AssemblyTitle>
     <Company>mdrzn</Company>
-    <Copyright>MIT License, mdrzn</Copyright>
+    <Copyright>Copyright (C) mdrzn. GPL-3.0-or-later</Copyright>
+    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
     <ApplicationIcon Condition="Exists('app.ico')">app.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationVisualStyles>true</ApplicationVisualStyles>

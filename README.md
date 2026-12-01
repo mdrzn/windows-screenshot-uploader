@@ -3,7 +3,7 @@
 Take a screenshot on Windows, get a path you can paste straight into a remote Claude Code session.
 
 ![Platform](https://img.shields.io/badge/platform-Windows_10%2F11-blue.svg)
-![License](https://img.shields.io/badge/license-MIT-green.svg)
+![License](https://img.shields.io/badge/license-GPLv3-blue.svg)
 ![Version](https://img.shields.io/badge/version-2.0.1-orange.svg)
 
 > 🍎 **On a Mac?** The Mac equivalent is at [**mdrzn/claude-screenshot-uploader**](https://github.com/mdrzn/claude-screenshot-uploader).
@@ -127,4 +127,4 @@ The Python version lives in [`legacy/`](legacy) for reference, and in the [v1.1.
 
 ## 📄 License
 
-MIT — made by [mdrzn](https://github.com/mdrzn).
+GPL-3.0-or-later — made by [mdrzn](https://github.com/mdrzn). See [LICENSE](LICENSE).
