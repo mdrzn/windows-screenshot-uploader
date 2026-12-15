@@ -58,7 +58,10 @@ static class Checks
         s.Host="other";
         Check(!f.Due(s,1).Any(),"different server");
         using var app=new TrayApp();
+        app.Run("pause"); Application.DoEvents();
+        Check(app.Paused,"start paused");
         app.ToggleBatch();
+        Check(!app.Paused,"temporary collection while paused");
         var binding=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
         var collection=(List<string>)typeof(TrayApp).GetField("batch",binding)!.GetValue(app)!;
         var submit=typeof(TrayApp).GetMethod("Submit",binding)!;
@@ -67,6 +70,7 @@ static class Checks
         while(uploads.Any(t=>!t.IsCompleted) && wait.ElapsedMilliseconds<8000){ Application.DoEvents(); Thread.Sleep(10); }
         Check(collection.Count==3 && collection.SequenceEqual(Store.History.Take(3).Reverse().Select(u=>u.Remote)),"three queued uploads in capture order");
         app.ToggleBatch();
+        Check(app.Paused,"restore pause after collection");
         using var panel=new Dashboard(app);
         panel.RefreshRows();
         panel.Opacity=0;panel.Show();panel.Update();

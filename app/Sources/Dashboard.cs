@@ -159,7 +159,9 @@ sealed class Dashboard : Flyout
         Btn(app.BatchLabel, 0, 0, 128, () => { app.ToggleBatch(); Hide(); }, app.Collecting, body);
         Btn(app.Annotating ? T("Cancel edit", "Disattiva") : app.Paused && Clip.HasImage ? T("Edit clipboard", "Annota appunti") : T("Annotate next", "Annota prossimo"), 134, 0, 153, () => { Hide(); app.ToggleEdit(); }, app.Annotating, body);
         Btn(app.Paused ? L("Resume") : L("Pause"), 293, 0, 117, () => { app.Run("toggle"); Hide(); }, false, body);
-        var drop = Btn(T("Drop images here or choose files", "Trascina qui le immagini o scegli file"), 0, 43, 410, () =>
+        if (app.Paused)
+            Btn(T("Upload clipboard", "Invia appunti"), 0, 43, 165, () => { Hide(); app.Run("upload"); }, true, body, 40);
+        var drop = Btn(app.Paused ? T("Drop or choose files", "Trascina o scegli file") : T("Drop images here or choose files", "Trascina qui le immagini o scegli file"), app.Paused ? 172 : 0, 43, app.Paused ? 238 : 410, () =>
         {
             Hide();
             using var dialog = new OpenFileDialog { Multiselect = true, Filter = "Images|*.png;*.jpg;*.jpeg;*.gif;*.bmp" };

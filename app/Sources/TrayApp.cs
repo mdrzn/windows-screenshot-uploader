@@ -36,7 +36,7 @@ sealed class TrayApp : ApplicationContext
         window.ClipboardChanged += () =>
         {
             // alcune app (Strumento di cattura…) scrivono gli appunti in piu' passaggi: si legge quando si calmano
-            if (paused || editing || Store.Demo) return;
+            if (paused && !annotate || editing || Store.Demo) return;
             settle.Stop();
             settle.Start();
         };
@@ -121,7 +121,7 @@ sealed class TrayApp : ApplicationContext
     string lastHash = "";
     long lastTime;
     string? lastPath;
-    bool annotate, editing;
+    bool annotate, editing, pauseAfterBatch;
     string? editedHash;
     long editedAt;
     List<string>? batch;
@@ -141,7 +141,7 @@ sealed class TrayApp : ApplicationContext
 
     void OnClipboardChanged()
     {
-        if (!paused && !editing && Clip.Sequence != lastSequence && !Store.Demo) Read(false);
+        if ((!paused || annotate) && !editing && Clip.Sequence != lastSequence && !Store.Demo) Read(false);
     }
     void UploadClipboard() => Read(true);
     void Read(bool manual)
@@ -257,15 +257,18 @@ sealed class TrayApp : ApplicationContext
             if (Store.ActiveServer == null) { ShowSettings(); return; }
             batchServer = Store.ActiveServer.Clone();
             batch = [];
+            pauseAfterBatch = paused;
             if (paused) SetPaused(false);
             Notify(T("Collection started", "Raccolta avviata"), batchServer.Name, false);
         }
         else
         {
             if (busy > 0 || importing > 0 || settle.Enabled && Clip.HasImage) { Notify(L("Uploading…"), T("Try again shortly", "Riprova tra un attimo"), false); return; }
-            if (batch.Count > 0 && !Copy(string.Join("\r\n", batch))) { Notify(L("Error"), T("Clipboard busy", "Appunti occupati"), true); return; }
+            if (!Store.Demo && batch.Count > 0 && !Copy(string.Join("\r\n", batch))) { Notify(L("Error"), T("Clipboard busy", "Appunti occupati"), true); return; }
             Notify(T("Collection closed", "Raccolta conclusa"), T($"{batch.Count} paths copied", $"{batch.Count} percorsi copiati"), false);
             batch = null; batchServer = null; lastHash = "";
+            if (pauseAfterBatch) SetPaused(true);
+            pauseAfterBatch = false;
         }
         UpdateState();
     }
@@ -273,7 +276,7 @@ sealed class TrayApp : ApplicationContext
     {
         annotate = !annotate;
         if (annotate && paused && Clip.HasImage) { Read(true); return; }
-        if (annotate && paused) SetPaused(false);
+
         UpdateState();
         if (annotate) Notify(T("Ready to annotate", "Pronto per annotare"), T("Take a screenshot to edit before upload", "Fai uno screenshot per modificarlo prima di inviarlo"), false);
     }
@@ -383,6 +386,7 @@ sealed class TrayApp : ApplicationContext
     void SetPaused(bool value)
     {
         paused = value;
+        if (paused) annotate = false;
         // alla ripresa non si carica quello che e' stato copiato durante la pausa
         if (!paused) lastSequence = Clip.Sequence;
         Log.Info(paused ? "Paused" : "Resumed");
