@@ -108,6 +108,25 @@ static class Checks
             typeof(NotifyIcon).GetMethod("OnMouseUp", binding)!.Invoke(icon, [new MouseEventArgs(mouse, 1, 0, 0, 0)]);
             Check(panel.Visible, mouse + " opens the shared dashboard");
         }
+        using (var outside = new Form { ShowInTaskbar = false, Opacity = 0 })
+        {
+            void Pin() => panel.Controls.OfType<Button>().Single(b => b.AccessibleName is "Pin" or "Fissa" or "Unpin" or "Sblocca").PerformClick();
+            outside.Show();
+            outside.Activate();
+            Application.DoEvents();
+            Check(!panel.Visible, "outside focus closes dashboard");
+            app.OpenPanel();
+            Pin();
+            outside.Activate();
+            Application.DoEvents();
+            Check(panel.Pinned && panel.Visible, "pinned dashboard survives outside focus");
+            panel.Activate();
+            Pin();
+            outside.Activate();
+            Application.DoEvents();
+            Check(!panel.Pinned && !panel.Visible, "unpin restores dismissal");
+        }
+        app.OpenPanel();
         var picker = panel.Controls.OfType<Button>().Single(b => b.Text.StartsWith(app.ActiveLabel));
         picker.PerformClick();
         Check(panel.Controls.Find("ServerList", true).Length == 1, "server picker");

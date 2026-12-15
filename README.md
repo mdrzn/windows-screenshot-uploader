@@ -4,7 +4,7 @@ Take a screenshot on Windows, get a path you can paste straight into a remote Cl
 
 ![Platform](https://img.shields.io/badge/platform-Windows_10%2F11-blue.svg)
 ![License](https://img.shields.io/badge/license-GPLv3-blue.svg)
-![Version](https://img.shields.io/badge/version-2.4.0-orange.svg)
+![Version](https://img.shields.io/badge/version-2.4.1-orange.svg)
 
 > 🍎 **On a Mac?** The Mac equivalent is at [**mdrzn/macos-screenshot-uploader**](https://github.com/mdrzn/macos-screenshot-uploader).
 

@@ -5,6 +5,10 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.1] - 2026-12-15
+
+- Close the tray panel on an outside click even while the mouse button is down. Pinned panels stay open.
+
 ## [2.4.0] - 2026-12-15
 
 - Search screenshots and actions from the tray. Recent files and bulk copies follow the active server.

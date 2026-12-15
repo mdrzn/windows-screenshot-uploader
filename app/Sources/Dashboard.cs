@@ -210,7 +210,8 @@ sealed partial class Dashboard : Flyout
             {
                 if (IsDisposed || !Visible || ActiveForm == this || ActiveForm is PeekWindow or Toast) return;
                 hover.Cancel();
-                if (!pinned && Control.MouseButtons == MouseButtons.None) Hide();
+                // An outside click deactivates us on mouse-down. Mouse-up goes to the other window.
+                Dismiss();
             });
         };
     }
