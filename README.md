@@ -1,12 +1,12 @@
 # 📸 Windows Screenshot Uploader
 
-Take a screenshot on Windows, get a path you can paste straight into a remote Claude Code session.
+Take a screenshot on Windows, get a path you can paste straight into a remote Claude Code or Codex session.
 
 ![Platform](https://img.shields.io/badge/platform-Windows_10%2F11-blue.svg)
 ![License](https://img.shields.io/badge/license-GPLv3-blue.svg)
 ![Version](https://img.shields.io/badge/version-2.3.0-orange.svg)
 
-> 🍎 **On a Mac?** The Mac equivalent is at [**mdrzn/claude-screenshot-uploader**](https://github.com/mdrzn/claude-screenshot-uploader).
+> 🍎 **On a Mac?** The Mac equivalent is at [**mdrzn/macos-screenshot-uploader**](https://github.com/mdrzn/macos-screenshot-uploader).
 
 **Hover over a thumbnail in the tray panel on the right** to preview the screenshot on the left. Here, the screenshot shows a Git session in Windows Terminal.
 
@@ -22,6 +22,16 @@ Screenshot Uploader collapses that into one step. Take a screenshot (<kbd>Win</k
 You: have a look at this — /tmp/screenshots/screenshot-20261111-143012.png
 Claude: [reads the image]
 ```
+
+## Using with Claude Code & Codex
+
+Choose the server where your agent runs and take a screenshot. Once the upload finishes, paste the path into your remote session and add a question.
+
+```text
+What caused the build to fail in /tmp/screenshots/build-error.png?
+```
+
+The agent needs permission to read the file on that server. To share a sequence, use **Collect** to arrange your screenshots and copy their paths together.
 
 ## ✨ Features
 
