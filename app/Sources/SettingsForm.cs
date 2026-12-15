@@ -9,14 +9,19 @@ sealed class SettingsForm : Form
     readonly TrayApp app;
     readonly ListView list = new()
     {
-        View = View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = false,
-        HeaderStyle = ColumnHeaderStyle.Nonclickable, Dock = DockStyle.Fill, Margin = new Padding(0, 4, 0, 4),
+        View = View.Details,
+        FullRowSelect = true,
+        HideSelection = false,
+        MultiSelect = false,
+        HeaderStyle = ColumnHeaderStyle.Nonclickable,
+        Dock = DockStyle.Fill,
+        Margin = new Padding(0, 4, 0, 4),
     };
-    readonly Button add = new() { Text = L("Add…"), AutoSize = true };
-    readonly Button edit = new() { Text = L("Edit…"), AutoSize = true };
-    readonly Button remove = new() { Text = L("Remove"), AutoSize = true };
-    readonly Button test = new() { Text = L("Test"), AutoSize = true };
-    readonly Button use = new() { Text = L("Use for uploads"), AutoSize = true };
+    readonly SurfaceButton add = new() { Text = L("Add…"), AutoSize = true };
+    readonly SurfaceButton edit = new() { Text = L("Edit…"), AutoSize = true };
+    readonly SurfaceButton remove = new() { Text = L("Remove"), AutoSize = true };
+    readonly SurfaceButton test = new() { Text = L("Test"), AutoSize = true };
+    readonly SurfaceButton use = new() { Text = L("Use for uploads"), AutoSize = true };
     readonly Label testResult = new() { AutoSize = true, Margin = new Padding(0, 4, 0, 4) };
     readonly CheckBox startup = new() { Text = L("Start with Windows"), AutoSize = true };
     readonly CheckBox notifications = new() { Text = L("Notify after every upload (errors are always shown)"), AutoSize = true };
@@ -24,6 +29,7 @@ sealed class SettingsForm : Form
     readonly HotkeyBox hotkey = new() { Width = 130, AccessibleName = L("Shortcut") };
     readonly Label hotkeyResult = new() { AutoSize = true, Margin = new Padding(3, 6, 3, 3), ForeColor = Bad };
 
+    bool loading;
     public SettingsForm(TrayApp app)
     {
         this.app = app;
@@ -46,8 +52,8 @@ sealed class SettingsForm : Form
         for (int i = 0; i < 9; i++) root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         root.Controls.Add(Heading(L("Servers")));
-        list.Columns.Add("", 26);
-        list.Columns.Add(L("Name"), 140);
+        list.Columns.Add("", LogicalToDeviceUnits(27));
+        list.Columns.Add(L("Name"), LogicalToDeviceUnits(140));
         list.Columns.Add(L("Address"), 400);
         root.Controls.Add(list);
 
@@ -55,7 +61,7 @@ sealed class SettingsForm : Form
         buttons.Controls.AddRange([add, edit, remove, test, use]);
         root.Controls.Add(buttons);
         root.Controls.Add(testResult);
-        root.Controls.Add(Note(L("Uploads use the OpenSSH client built into Windows, with your SSH keys, ~/.ssh/config and ssh-agent, exactly like ssh in a terminal. No passwords are asked for or stored.")));
+        root.Controls.Add(Note(TrayApp.T("OpenSSH uses your existing keys, SSH config and agent.", "OpenSSH usa le tue chiavi, la configurazione SSH e l’agente esistenti.")));
 
         root.Controls.Add(Heading(L("General")));
         root.Controls.Add(startup);
@@ -70,19 +76,30 @@ sealed class SettingsForm : Form
         var about = new LinkLabel { Text = $"Screenshot Uploader {TrayApp.Version} · made by mdrzn · GitHub", AutoSize = true, Anchor = AnchorStyles.Left, LinkColor = SystemColors.HotTrack };
         about.LinkArea = new LinkArea(about.Text.Length - 6, 6);
         about.LinkClicked += (_, _) => Process.Start(new ProcessStartInfo("https://github.com/mdrzn/windows-screenshot-uploader") { UseShellExecute = true });
-        var close = new Button { Text = L("Close"), AutoSize = true, Anchor = AnchorStyles.Right };
+        var close = new SurfaceButton { Text = L("Close"), AutoSize = true, Anchor = AnchorStyles.Right };
         close.Click += (_, _) => Close();
         footer.Controls.Add(about, 0, 0);
         footer.Controls.Add(close, 1, 0);
         root.Controls.Add(footer);
         Controls.Add(root);
+        Style(this);
         CancelButton = close;
         ResumeLayout();
 
         list.SelectedIndexChanged += (_, _) => UpdateButtons();
         list.DoubleClick += (_, _) => Edit();
+        list.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.F2) { e.SuppressKeyPress = true; Edit(); }
+            if (e.KeyCode == Keys.Delete && Selected != null) { e.SuppressKeyPress = true; Remove(); }
+        };
         // la colonna dell'indirizzo occupa tutto lo spazio rimasto
-        void Fill() => list.Columns[2].Width = Math.Max(120, list.ClientSize.Width - list.Columns[0].Width - list.Columns[1].Width);
+        void Fill()
+        {
+            list.Columns[0].Width = LogicalToDeviceUnits(26);
+            list.Columns[1].Width = LogicalToDeviceUnits(142);
+            list.Columns[2].Width = Math.Max(120, list.ClientSize.Width - list.Columns[0].Width - list.Columns[1].Width - 2);
+        }
         list.Resize += (_, _) => Fill();
         Shown += (_, _) => Fill();
         add.Click += (_, _) => Add();
@@ -91,11 +108,12 @@ sealed class SettingsForm : Form
         test.Click += async (_, _) => { if (Selected is Server s) await RunTest(s, test, testResult, app); };
         use.Click += (_, _) => { if (Selected is Server s) app.SwitchServer(s.Key); };
 
-        startup.CheckedChanged += (_, _) => { if (startup.Checked != AutoStart.Enabled) AutoStart.Enabled = startup.Checked; };
-        notifications.CheckedChanged += (_, _) => { Store.NotifySuccess = notifications.Checked; Store.Save(); };
+        startup.CheckedChanged += (_, _) => { if (!loading && startup.Checked != AutoStart.Enabled) AutoStart.Enabled = startup.Checked; };
+        notifications.CheckedChanged += (_, _) => { if (loading) return; Store.NotifySuccess = notifications.Checked; Store.Save(); };
         hotkeyOn.CheckedChanged += (_, _) =>
         {
             hotkey.Enabled = hotkeyOn.Checked;
+            if (loading) return;
             SaveHotkey(hotkeyOn.Checked ? (hotkey.Text == "" ? "Ctrl+Alt+U" : hotkey.Text) : "");
         };
         hotkey.Changed += () => SaveHotkey(hotkey.Text);
@@ -125,11 +143,13 @@ sealed class SettingsForm : Form
 
     public void RefreshGeneral()
     {
+        loading = true;
         startup.Checked = AutoStart.Enabled;
         notifications.Checked = Store.NotifySuccess;
         hotkeyOn.Checked = Store.Hotkey != "";
         hotkey.Enabled = hotkeyOn.Checked;
         hotkey.Text = Store.Hotkey == "" ? "Ctrl+Alt+U" : Store.Hotkey;
+        loading = false;
     }
 
     void UpdateButtons()
@@ -153,6 +173,7 @@ sealed class SettingsForm : Form
             hotkeyResult.Text = L("already used by another app");
             Store.Hotkey = previous;
             app.ApplyHotkey();
+            RefreshGeneral();
         }
     }
 
@@ -196,7 +217,7 @@ sealed class SettingsForm : Form
     public static async Task RunTest(Server s, Button button, Label result, TrayApp app)
     {
         button.Enabled = false;
-        result.ForeColor = SystemColors.GrayText;
+        result.ForeColor = Color.Silver;
         result.Text = L("Connecting to {0}…", s.Target);
         var (ok, message) = await Uploader.Test(s);
         if (result.IsDisposed) return;
@@ -208,15 +229,75 @@ sealed class SettingsForm : Form
         if (ok && s.Key == Store.ActiveServer?.Key) app.ClearError();
     }
 
+    public static void Style(Control parent)
+    {
+        if (SystemInformation.HighContrast) return;
+        var background = Color.FromArgb(29, 31, 36);
+        var card = Color.FromArgb(42, 45, 51);
+        var muted = Color.FromArgb(171, 181, 194);
+        if (parent is Form form)
+        {
+            form.BackColor = background;
+            form.ForeColor = Color.WhiteSmoke;
+            form.Font = new Font("Segoe UI", 9.25f);
+        }
+        foreach (Control c in parent.Controls)
+        {
+            switch (c)
+            {
+                case Button b:
+                    b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderSize = 0;
+                    b.BackColor = card; b.ForeColor = Color.WhiteSmoke; b.Cursor = Cursors.Hand;
+                    b.Padding = new Padding(5, 3, 5, 3);
+                    b.FlatAppearance.MouseOverBackColor = Color.FromArgb(54, 73, 91);
+                    break;
+                case TextBox entry:
+                    entry.BackColor = card; entry.ForeColor = Color.WhiteSmoke; entry.BorderStyle = BorderStyle.FixedSingle;
+                    break;
+                case ListView items:
+                    items.BackColor = card; items.ForeColor = Color.WhiteSmoke; items.BorderStyle = BorderStyle.None;
+                    items.Font = new Font("Segoe UI", 10);
+                    items.OwnerDraw = true;
+                    items.DrawColumnHeader += (_, e) =>
+                    {
+                        using var header = new SolidBrush(background);
+                        e.Graphics.FillRectangle(header, e.Bounds);
+                        TextRenderer.DrawText(e.Graphics, e.Header?.Text, items.Font, e.Bounds, muted,
+                            TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+                    };
+                    items.DrawSubItem += (_, e) =>
+                    {
+                        bool selected = e.Item?.Selected == true;
+                        using var brush = new SolidBrush(selected ? Color.FromArgb(36, 65, 87) : card);
+                        e.Graphics.FillRectangle(brush, e.Bounds);
+                        var color = e.ColumnIndex == 0 ? Color.LightSkyBlue : e.ColumnIndex == 1 ? Color.WhiteSmoke : Color.FromArgb(193, 204, 217);
+                        var box = e.Bounds;
+                        if (e.ColumnIndex == 0) box.Width = items.Columns[0].Width;
+                        TextRenderer.DrawText(e.Graphics, e.SubItem?.Text, items.Font, box, color, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+                    };
+                    break;
+                case LinkLabel link: link.LinkColor = Color.LightSkyBlue; break;
+                case Label l when l.ForeColor == SystemColors.GrayText: l.ForeColor = muted; break;
+            }
+            if (c is Panel) Style(c);
+        }
+    }
+
     public static Label Heading(string text) => new()
     {
-        Text = text, AutoSize = true, Margin = new Padding(0, 10, 0, 2),
+        Text = text,
+        AutoSize = true,
+        Margin = new Padding(0, 10, 0, 2),
         Font = new Font(SystemFonts.MessageBoxFont ?? Control.DefaultFont, FontStyle.Bold),
     };
 
     public static Label Note(string text) => new()
     {
-        Text = text, AutoSize = true, MaximumSize = new Size(600, 0), ForeColor = SystemColors.GrayText, Margin = new Padding(0, 2, 0, 4),
+        Text = text,
+        AutoSize = true,
+        MaximumSize = new Size(600, 0),
+        ForeColor = SystemColors.GrayText,
+        Margin = new Padding(0, 2, 0, 4),
     };
 }
 
@@ -258,7 +339,7 @@ sealed class ServerForm : Form
             grid.Controls.Add(input, 1, r);
             if (extra != null) grid.Controls.Add(extra, 2, r);
         }
-        var browse = new Button { Text = L("Browse…"), AutoSize = true };
+        var browse = new SurfaceButton { Text = L("Browse…"), AutoSize = true };
         browse.Click += (_, _) => Browse();
         Row(L("Name"), name);
         Row(L("Host"), host);
@@ -273,9 +354,9 @@ sealed class ServerForm : Form
         grid.SetColumnSpan(hint, 3);
         grid.RowCount++;
 
-        var testButton = new Button { Text = L("Test"), AutoSize = true };
-        var save = new Button { Text = L("Save"), AutoSize = true };
-        var cancel = new Button { Text = L("Cancel"), AutoSize = true, DialogResult = DialogResult.Cancel };
+        var testButton = new SurfaceButton { Text = L("Test"), AutoSize = true };
+        var save = new SurfaceButton { Text = L("Save"), AutoSize = true };
+        var cancel = new SurfaceButton { Text = L("Cancel"), AutoSize = true, DialogResult = DialogResult.Cancel };
         var bar = new TableLayoutPanel { AutoSize = true, ColumnCount = 4, Dock = DockStyle.Fill, Margin = new Padding(0, 10, 0, 0) };
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -292,6 +373,7 @@ sealed class ServerForm : Form
         grid.SetColumnSpan(result, 3);
         grid.RowCount++;
         Controls.Add(grid);
+        SettingsForm.Style(this);
         AcceptButton = save;
         CancelButton = cancel;
         ResumeLayout();

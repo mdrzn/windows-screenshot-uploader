@@ -10,6 +10,7 @@ sealed class Features
 {
     static string FileName => Path.Combine(Store.Dir, "features.json");
     public static Features Current = new();
+    public bool Paused { get; set; }
     public bool Dual { get; set; } = true;
     public bool Warm { get; set; } = true;
     public bool Updates { get; set; } = true;
@@ -33,7 +34,9 @@ sealed class Features
         {
             var f = JsonSerializer.Deserialize<Features>(File.ReadAllText(FileName)) ?? new();
             f.Files ??= [];
+            f.Files.RemoveAll(x => x == null || string.IsNullOrEmpty(x.Remote) || string.IsNullOrEmpty(x.Digest) || string.IsNullOrEmpty(x.Target));
             f.Trend ??= [];
+            f.Trend.RemoveAll(x => x == null);
             if (f.Days is not (1 or 7 or 30)) f.Days = 0;
             f.Mode = Math.Clamp(f.Mode, 0, 2);
             Current = f;
@@ -63,9 +66,13 @@ sealed class Features
         Save();
     }
 
-    public IEnumerable<Receipt> Due(Server s, int days) => days is 1 or 7 or 30
-        ? Files.Where(x => x.Target == Key(s) && x.At.Kind == DateTimeKind.Utc &&
-            x.At < DateTime.UtcNow.AddDays(-days) && Uploader.ValidReceipt(x)) : [];
+    public IEnumerable<Receipt> Due(Server s, int days)
+    {
+        if (days is not (1 or 7 or 30)) return [];
+        var target = Key(s);
+        var cutoff = DateTime.UtcNow.AddDays(-days);
+        return Files.Where(x => x.Target == target && x.At.Kind == DateTimeKind.Utc && x.At < cutoff && Uploader.ValidReceipt(x));
+    }
 
     public static string Size(long bytes) => bytes >= 1048576 ? $"{bytes / 1048576d:N1} MB" : $"{bytes / 1024d:N0} KB";
 }
@@ -86,7 +93,7 @@ static class Pictures
         image.Save(output, ImageFormat.Png);
         return output.ToArray();
     }
-    static Bitmap Scale(Image image, int edge)
+    internal static Bitmap Scale(Image image, int edge)
     {
         var ratio = Math.Min(1, (double)edge / Math.Max(image.Width, image.Height));
         var b = new Bitmap(Math.Max(1, (int)Math.Round(image.Width * ratio)), Math.Max(1, (int)Math.Round(image.Height * ratio)));
@@ -129,15 +136,13 @@ static class Pictures
     static string CacheDir => Path.Combine(Store.Dir, "previews");
     public static string FileFor(string remote, bool thumb = false) => Path.Combine(CacheDir,
         Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(remote))) + (thumb ? ".thumb.png" : ".png"));
-    public static void Cache(string remote, byte[] png)
+    public static void Cache(string remote, byte[] png, byte[]? thumb)
     {
         if (Store.Demo || !Features.Current.Cache) return;
         try
         {
             Directory.CreateDirectory(CacheDir);
-            using var b = Decode(png);
-            using var thumb = Scale(b, 192);
-            File.WriteAllBytes(FileFor(remote, true), Encode(thumb));
+            if (thumb != null) File.WriteAllBytes(FileFor(remote, true), thumb);
             File.WriteAllBytes(FileFor(remote), png);
             Prune();
         }

@@ -61,12 +61,13 @@ static class Clip
     // Conta l'immagine anche se accanto c'e' il suo file (CF_HDROP): lo Strumento di cattura con il
     // salvataggio automatico e la cronologia degli appunti copiano entrambi. I file copiati da Esplora
     // risorse non hanno dati immagine, quindi restano esclusi comunque.
-    public static bool HasImage => !IsOwn && (IsClipboardFormatAvailable(CF_PNG) || IsClipboardFormatAvailable(CF_BITMAP));
+    public static bool ImageAvailable => IsClipboardFormatAvailable(CF_PNG) || IsClipboardFormatAvailable(CF_BITMAP);
+    public static bool HasImage => !IsOwn && ImageAvailable;
 
     // L'immagine negli appunti come PNG (il formato "PNG" se c'e', altrimenti la bitmap); null se non c'e'
-    public static byte[]? ReadImage(IntPtr owner, Action<Bitmap>? capture = null)
+    public static byte[]? ReadImage(IntPtr owner, Action<Bitmap>? capture = null, bool manual = false)
     {
-        if (!HasImage) return null;
+        if (manual ? !ImageAvailable : !HasImage) return null;
         Bitmap? bitmap = null;
         if (!Open(owner)) throw new IOException(L("The clipboard is in use by another app."));
         try
@@ -88,33 +89,57 @@ static class Clip
         }
     }
 
-    public static bool SetText(IntPtr owner, string text, byte[]? png = null, uint? expected = null)
+    // Build the native bitmap and the preview before taking the clipboard lock.
+    // Once Windows accepts a bitmap, the handle belongs to Windows.
+    internal sealed class Prepared : IDisposable
     {
+        public byte[]? Thumb { get; private set; }
+        IntPtr bitmap;
+        public Prepared(byte[]? png, bool native, bool thumbnail)
+        {
+            if (png == null || !native && !thumbnail) return;
+            try
+            {
+                using var stream = new MemoryStream(png, false);
+                using var image = new Bitmap(stream);
+                if ((long)image.Width * image.Height > 50_000_000) return;
+                if (native) bitmap = image.GetHbitmap(Color.White);
+                if (thumbnail)
+                {
+                    using var small = Pictures.Scale(image, 192);
+                    Thumb = Pictures.Encode(small);
+                }
+            }
+            catch (Exception e) { Log.Warn("Image preparation: " + e.Message); }
+        }
+        public bool PublishBitmap()
+        {
+            if (bitmap == IntPtr.Zero || SetClipboardData(CF_BITMAP, bitmap) == IntPtr.Zero) return false;
+            bitmap = IntPtr.Zero;
+            return true;
+        }
+        public void Dispose()
+        {
+            if (bitmap != IntPtr.Zero) DeleteObject(bitmap);
+            bitmap = IntPtr.Zero;
+        }
+    }
+
+    public static bool SetText(IntPtr owner, string text, byte[]? png = null, uint? expected = null, Prepared? prepared = null)
+    {
+        using var fallback = prepared == null && png != null ? new Prepared(png, true, false) : null;
         if (!Open(owner)) return false;
         try
         {
             if (expected.HasValue && expected != Sequence) return false;
             if (!EmptyClipboard() || !Put(CF_OWN, [1])) return false;
             if (text.Length > 0 && !Put(CF_UNICODETEXT, Encoding.Unicode.GetBytes(text + "\0"))) return false;
-            if (png != null)
-            {
-                bool placed = Put(CF_PNG, png);
-                try
-                {
-                    using var stream = new MemoryStream(png);
-                    using var image = new Bitmap(stream);
-                    var handle = image.GetHbitmap(Color.White);
-                    if (SetClipboardData(CF_BITMAP, handle) == IntPtr.Zero) DeleteObject(handle);
-                    else placed = true;
-                }
-                catch (Exception e) { Log.Warn(e.Message); }
-                return placed || text.Length > 0;
-            }
-            return true;
+            if (png == null) return true;
+            bool placed = Put(CF_PNG, png);
+            return (prepared ?? fallback)!.PublishBitmap() || placed || text.Length > 0;
         }
         finally { CloseClipboard(); }
     }
-
     // Un'altra app puo' tenere gli appunti aperti per qualche millisecondo: riprova
     static bool Open(IntPtr owner)
     {
@@ -130,7 +155,9 @@ static class Clip
     static byte[]? Global(IntPtr h)
     {
         if (h == IntPtr.Zero) return null;
-        var size = (int)GlobalSize(h);
+        var length = GlobalSize(h).ToUInt64();
+        if (length > Pictures.Limit) throw new InvalidDataException("Max 48 MB");
+        var size = (int)length;
         var p = GlobalLock(h);
         if (p == IntPtr.Zero) return null;
         try

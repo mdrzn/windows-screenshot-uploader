@@ -5,6 +5,14 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] - 2026-12-15
+
+- Hover a local thumbnail for a preview and hold Shift to magnify the area under the pointer. Open the viewer to annotate a separate copy.
+- The annotation editor opens in a resizable window with zoom, pan, text, step numbers, editable shapes, blackout, undo and redo. Large screenshots reuse a scaled layer while drawing.
+- The tray panel remembers the automatic upload setting. Added keyboard help, Ctrl+click selection, wheel navigation, drag feedback and dark tooltips.
+- Prepare clipboard images and thumbnails in the background. Keep the panel open when showing previews and notifications.
+- Added isolated Windows UI checks in English and Italian, optional rendering and clipboard benchmarks and repeated resource checks.
+
 ## [2.1.2] - 2026-12-15
 
 - Added a compact Windows toolbar, in-panel server picker and keyboard shortcuts.

@@ -28,6 +28,7 @@ sealed class TrayApp : ApplicationContext
         SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
         ui = SynchronizationContext.Current!;
         Store.Load();
+        paused = prefs.Paused;
         foreach (var s in Enum.GetValues<State>()) icons[s] = Icons.Tray(s);
 
         // all'avvio non si carica quello che e' gia' negli appunti: conta solo cio' che cambia da adesso
@@ -145,6 +146,11 @@ sealed class TrayApp : ApplicationContext
         if ((!paused || annotate) && !editing && Clip.Sequence != lastSequence && !Store.Demo) Read(false);
     }
     void UploadClipboard() => Read(true);
+    internal void EditCopy(byte[] bytes)
+    {
+        if (Store.Demo) return;
+        _ = Submit(bytes, null, Clip.Sequence, true, true, batch);
+    }
     void Read(bool manual)
     {
         if (Store.Demo) return;
@@ -152,7 +158,7 @@ sealed class TrayApp : ApplicationContext
         {
             var seq = Clip.Sequence;
             Bitmap? bitmap = null;
-            var bytes = Clip.ReadImage(window.Handle, b => bitmap = b);
+            var bytes = Clip.ReadImage(window.Handle, b => bitmap = b, manual);
             if (bytes == null && bitmap == null)
             {
                 if (manual) Notify(L("Nothing to upload"), L("The clipboard doesn't contain an image."), false);
@@ -186,7 +192,8 @@ sealed class TrayApp : ApplicationContext
             if (!manual && !edit && hash == editedHash && Environment.TickCount64 - editedAt < 4000) return;
             if (!manual && !edit && group == null && hash == lastHash && Environment.TickCount64 - lastTime < 3000 && lastPath != null)
             {
-                Copy(lastPath, prefs.Dual ? png : null, seq);
+                using var duplicate = await Task.Run(() => new Clip.Prepared(png, prefs.Dual, false));
+                Copy(lastPath, prefs.Dual ? png : null, seq, duplicate);
                 return;
             }
             if (edit)
@@ -194,7 +201,8 @@ sealed class TrayApp : ApplicationContext
                 editing = true;
                 try
                 {
-                    using var editor = new Editor(png);
+                    using var editor = new Editor(await Task.Run(() => Pictures.Decode(png)));
+                    editor.Text += "   ·   " + server.Name;
                     if (editor.ShowDialog() != DialogResult.OK) return;
                     png = editor.Result!;
                 }
@@ -209,7 +217,13 @@ sealed class TrayApp : ApplicationContext
             var timer = Stopwatch.StartNew();
             var data = await Task.Run(() => Pictures.Optimize(png, mode));
             var digest = mode == 0 && hash.Length > 64 ? hash[64..] : await Task.Run(() => Convert.ToHexString(SHA256.HashData(data)));
-            var remote = await Uploader.Upload(server, data, Uploader.NewName());
+            var dual = group == null && prefs.Dual;
+            var makeNative = dual && !Store.Demo && Clip.Sequence == seq;
+            var cache = prefs.Cache && !Store.Demo;
+            var preparation = Task.Run(() => new Clip.Prepared(png, makeNative, cache));
+            var transfer = Uploader.Upload(server, data, Uploader.NewName());
+            using var prepared = await preparation;
+            var remote = await transfer;
             var ms = timer.ElapsedMilliseconds;
             lastError = null;
             lastHash = hash;
@@ -218,9 +232,9 @@ sealed class TrayApp : ApplicationContext
             Store.AddHistory(remote, server.Name);
             prefs.Add(server, remote, data.Length, png.Length, digest, ms);
             group?.Add(remote);
-            var copied = Copy(group == null ? remote : string.Join("\r\n", group), group == null && prefs.Dual ? png : null, seq);
+            var copied = Copy(group == null ? remote : string.Join("\r\n", group), dual ? png : null, seq, prepared);
             Log.Info($"Uploaded {remote} ({data.Length} bytes, {ms} ms), copied={copied}");
-            if (prefs.Cache) await Task.Run(() => Pictures.Cache(remote, png));
+            if (prefs.Cache) await Task.Run(() => Pictures.Cache(remote, png, prepared.Thumb));
             if (Store.NotifySuccess || !copied)
                 Notify(group != null ? T($"Collection · {group.Count}", $"Raccolta · {group.Count}") : T("Upload complete", "Upload completato"),
                     copied ? $"{server.Name}   ·   {Features.Size(data.Length)}   ·   {ms} ms" : T("Clipboard changed. Open history.", "Appunti cambiati. Apri cronologia."), false, OpenPanel);
@@ -241,10 +255,10 @@ sealed class TrayApp : ApplicationContext
         }
     }
 
-    public bool Copy(string text, byte[]? png = null, uint? seq = null)
+    public bool Copy(string text, byte[]? png = null, uint? seq = null, Clip.Prepared? prepared = null)
     {
         if (Store.Demo || seq.HasValue && seq != Clip.Sequence) return false;
-        if (!Clip.SetText(window.Handle, text, png, seq)) return false;
+        if (!Clip.SetText(window.Handle, text, png, seq, prepared)) return false;
         lastSequence = Clip.Sequence;
         return true;
     }
@@ -258,7 +272,7 @@ sealed class TrayApp : ApplicationContext
             batchServer = Store.ActiveServer.Clone();
             batch = [];
             pauseAfterBatch = paused;
-            if (paused) SetPaused(false);
+            if (paused) SetPaused(false, temporary: true);
             Notify(T("Collection started", "Raccolta avviata"), batchServer.Name, false);
         }
         else
@@ -267,7 +281,7 @@ sealed class TrayApp : ApplicationContext
             if (!Store.Demo && batch.Count > 0 && !Copy(string.Join("\r\n", batch))) { Notify(L("Error"), T("Clipboard busy", "Appunti occupati"), true); return; }
             Notify(T("Collection closed", "Raccolta conclusa"), T($"{batch.Count} paths copied", $"{batch.Count} percorsi copiati"), false);
             batch = null; batchServer = null; lastHash = "";
-            if (pauseAfterBatch) SetPaused(true);
+            if (pauseAfterBatch) SetPaused(true, temporary: true);
             pauseAfterBatch = false;
         }
         UpdateState();
@@ -275,7 +289,7 @@ sealed class TrayApp : ApplicationContext
     public void ToggleEdit()
     {
         annotate = !annotate;
-        if (annotate && paused && Clip.HasImage) { Read(true); return; }
+        if (annotate && paused && Clip.ImageAvailable) { Read(true); return; }
 
         UpdateState();
         if (annotate) Notify(T("Ready to annotate", "Pronto per annotare"), T("Take a screenshot to edit before upload", "Fai uno screenshot per modificarlo prima di inviarlo"), false);
@@ -319,7 +333,7 @@ sealed class TrayApp : ApplicationContext
     {
         toast?.Close();
         if (panel == null || panel.IsDisposed) panel = new Dashboard(this);
-        panel.RefreshRows();
+        panel.Prepare();
         Place(panel);
         panel.Show();
         Place(panel);
@@ -335,6 +349,8 @@ sealed class TrayApp : ApplicationContext
         var x = (anchor?.Right ?? a.Right) - f.Width;
         var y = top ? Math.Max(a.Top, anchor?.Bottom ?? a.Top) + 8 : Math.Min(a.Bottom, anchor?.Top ?? a.Bottom) - f.Height - 8;
         f.Location = new Point(Math.Max(a.Left, Math.Min(a.Right - f.Width - 6, x)), Math.Max(a.Top, Math.Min(a.Bottom - f.Height, y)));
+        if (f is Toast && panel?.Visible == true && panel.Bounds.IntersectsWith(f.Bounds))
+            f.Location = PeekWindow.Position(a, panel.Bounds, panel.Bounds, f.Size, panel.DeviceDpi).Location;
     }
 
     public async void CheckUpdates(bool manual)
@@ -384,8 +400,13 @@ sealed class TrayApp : ApplicationContext
     }
     // ------------------------------------------------------------ stato
     public void TogglePause() => SetPaused(!paused);
-    void SetPaused(bool value)
+    void SetPaused(bool value, bool temporary = false)
     {
+        if (!temporary)
+        {
+            if (batch != null) pauseAfterBatch = value;
+            if (prefs.Paused != value) { prefs.Paused = value; prefs.Save(); }
+        }
         paused = value;
         if (paused) annotate = false;
         // alla ripresa non si carica quello che e' stato copiato durante la pausa
@@ -398,6 +419,11 @@ sealed class TrayApp : ApplicationContext
     {
         var s = Store.Servers.FirstOrDefault(x => x.Key == key);
         if (s == null) return;
+        if (batch != null && key != batchServer?.Key)
+        {
+            Notify(T("Collection active", "Raccolta attiva"), T("Finish before switching", "Concludi prima di cambiare server"), false);
+            return;
+        }
         Store.Active = key;
         Store.Save();
         lastError = null;
@@ -429,6 +455,7 @@ sealed class TrayApp : ApplicationContext
     }
 
     public string? Destination => (batchServer ?? Store.ActiveServer)?.Display;
+    public bool HasError => lastError != null;
     public string StatusDetail => lastError ?? StatusText;
     public static string Ago(DateTime date)
     {
@@ -569,6 +596,12 @@ sealed class TrayApp : ApplicationContext
         Uploader.Disconnect();
         Log.Info("Quit");
         tray.Visible = false;
+        maintenance.Dispose();
+        settle.Dispose();
+        toast?.Dispose();
+        panel?.Dispose();
+        tray.Dispose();
+        foreach (var icon in icons.Values) icon.Dispose();
         window.Dispose();
         settings?.Close();
         ExitThread();

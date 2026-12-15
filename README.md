@@ -4,16 +4,11 @@ Take a screenshot on Windows, get a path you can paste straight into a remote Cl
 
 ![Platform](https://img.shields.io/badge/platform-Windows_10%2F11-blue.svg)
 ![License](https://img.shields.io/badge/license-GPLv3-blue.svg)
-![Version](https://img.shields.io/badge/version-2.1.2-orange.svg)
+![Version](https://img.shields.io/badge/version-2.2.0-orange.svg)
 
 > 🍎 **On a Mac?** The Mac equivalent is at [**mdrzn/claude-screenshot-uploader**](https://github.com/mdrzn/claude-screenshot-uploader).
 
-<table>
-<tr>
-<td valign="top"><img src="docs/menu.png" width="400" alt="Tray menu"></td>
-<td valign="top"><img src="docs/settings.png" width="400" alt="Settings"></td>
-</tr>
-</table>
+![Hovering a thumbnail in the Windows tray panel](docs/preview.png)
 
 ## 🤔 Why
 
@@ -31,9 +26,9 @@ Claude: [reads the image]
 - ⚡ **Instant** — Windows tells the app the moment the clipboard changes (no polling, ~0% CPU when idle), and every new image counts: two full-screen screenshots in a row are both uploaded.
 - 🖥️ **Multiple servers** — add, edit and **test** SSH connections in Settings, switch from the tray menu.
 - 🔒 **Your SSH setup, as is** — uploads go through the OpenSSH client built into Windows, so every key type (ed25519, RSA, ECDSA…), `~/.ssh/config` and `ssh-agent` just work. No passwords asked for or stored. The remote folder is created if it's missing.
-- 🕘 **Recent uploads** — the last uploads in the menu; click one to copy its path again.
+- 🕘 **Recent uploads** — hover a thumbnail for a larger preview. Click a row to copy the path.
 - ⌨️ **Shortcut** — <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>U</kbd> uploads the image in the clipboard by hand (works while paused too); choose another one or turn it off in Settings.
-- ⏸️ **Pause / Resume** — from the menu, when you're copying images you don't want uploaded.
+- ⏸️ **Pause / Resume** — turn **Auto upload** off. The switch remembers your choice after a restart.
 - 🔔 **Compact tray notifications** — for every upload, including failures, so nothing fails silently.
 - 📦 **One file** — a single `.exe` with .NET included: no Python, no installer, no console window. English and Italian (follows the Windows language).
 
@@ -59,7 +54,7 @@ powershell -ExecutionPolicy Bypass -File app\build.ps1   # -> dist\ScreenshotUpl
 
 ## 📸 Usage
 
-1. Open **Options → Servers & shortcuts** from the tray icon, add a server and click **Test**.
+1. Open **Options → Settings** from the tray icon, add a server and click **Test**.
 2. Take a screenshot — it's uploaded right away and the clipboard offers both the remote path and image.
 3. Paste the path into Claude Code.
 
@@ -68,7 +63,7 @@ powershell -ExecutionPolicy Bypass -File app\build.ps1   # -> dist\ScreenshotUpl
 | Upload the image in the clipboard by hand | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>U</kbd>, or *Upload* in the panel |
 | Re-copy a path | Click it under *Recent uploads* |
 | Switch server | Click the destination at the top and select a server |
-| Stop uploading for a while | *Pause* in the menu (the icon turns gray) |
+| Stop uploading for a while | Turn off *Auto upload* (the icon turns gray) |
 | Start with Windows | *Start with Windows* in Settings |
 | Script it | `ScreenshotUploader.exe --upload`, `--pause`, `--resume`, `--toggle`, `--server <name>`, `--settings`, `--menu`, `--collect`, `--annotate`, `--quit` (sent to the running app) |
 
@@ -76,22 +71,42 @@ Only **new** images are uploaded: whatever is already in the clipboard when the 
 
 ### Panel shortcuts
 
-With the panel focused, use **Ctrl+1 / 2 / 3** for history, statistics and options, **Ctrl+S** for servers, **Ctrl+P** for pause, **Ctrl+L** for the log, **Ctrl+V** to upload the clipboard, **Ctrl+G** for a collection and **Ctrl+E** to annotate. In history, **1–4** copy the corresponding visible path, **PgUp/PgDn** change pages and **Enter** copies a selection. Hover an upload for its full path, server and age. Hover the destination for its connection details.
+Press **F1** to see available shortcuts. With the panel focused, use **Ctrl+1 / 2 / 3** for history, statistics and options, **Ctrl+S** for servers, **Ctrl+P** for pause, **Ctrl+L** for the log, **Ctrl+V** to upload the clipboard, **Ctrl+O** to pick files, **Ctrl+G** for a collection and **Ctrl+E** to annotate. In history, **1–4** copy the corresponding visible path, **PgUp/PgDn** change pages and **Enter** copies a selection. Use **Ctrl+click** to select rows or **Ctrl+A** to select all pages. Hover a timestamp for its path, server and age. Hover the destination for its connection details.
 
-### Workflow in 2.1
+### Preview and annotate
+
+Hover a thumbnail to see a larger image beside the panel. Hold **Shift** and move over the thumbnail for a **3×** close-up. Click for a separate zoomable viewer. The preview uses local files only. **Path only** means that the image is unavailable locally.
+
+Choose **Annotate** before taking a screenshot. With automatic upload off, **Annotate** opens the current clipboard image if one is available. To work on a previous upload, click its thumbnail and choose **Edit copy**. This creates a new upload and leaves the previous remote file unchanged.
+
+![Annotation tools with a numbered step, arrow, highlight and rectangle](docs/editor.png)
+
+| Action | Shortcut |
+| --- | --- |
+| Arrow, rectangle, ellipse | A, R, O |
+| Highlight, opaque blackout | H, B |
+| Number, text | N, T |
+| Select and move, resize using handles, remove | V, drag, Delete |
+| Constrain a shape or snap an arrow | Hold Shift while drawing |
+| Undo or redo | Ctrl+Z or Ctrl+Y |
+| Zoom at cursor, pan | Wheel, Space+drag or middle drag |
+| Fit or actual pixels | Ctrl+0 or Ctrl+1 |
+| Confirm upload | Ctrl+Enter |
+| Cancel the current operation or close | Esc |
+
+### Workflow
 
 Left-click or right-click the tray icon for **History**, **Statistics** and **Options**. Pin the panel to keep it open while dragging files from Explorer, or click **+** to choose PNG, JPEG, BMP or GIF files. GIF imports use the first frame. Use **Explorer · Send to** to install or remove the shortcut for the current Windows user.
 
 - **Collect** starts a group on the current server. Each screenshot uploads immediately. Starting while paused temporarily resumes capture until you finish. The clipboard lists successful paths in capture order, one per line. **Finish** copies the list again and closes the group. You can also select rows or copy the latest 2, 3 or 5 paths.
-- **Annotate** lets you add arrows, rectangles, highlights and solid black masks before uploading. Press Esc to discard. To edit an existing image, pause first, take a screenshot, then choose **Annotate**. A copy already sent to a server cannot be redacted this way.
-- **Dual clipboard** publishes Unicode text, PNG and a Windows bitmap. The receiving app chooses the format. Use **Path** or **Image** in History to force one format. Click a thumbnail to preview. Collection mode writes text only.
+- **Dual clipboard** publishes Unicode text, PNG and a Windows bitmap. The receiving app chooses the format. Use the copy or image icon in History to force one format. Click a thumbnail to preview. Collection mode writes text only.
 - **Original** keeps the original clipboard PNG. **Smart** tries a smaller PNG with matching pixels on images up to 12 MP and 12 MB. **AI** limits the longest side to 2560 pixels. History keeps the full-size version, including any annotations.
 - **Local data** includes counters, recent paths and upload receipts in the app data directory. The optional local image cache holds up to 15 images within 100 MB plus thumbnails. Turning the cache off clears those pictures. Previous versions have no thumbnails.
 - **Remote cleanup** is off by default. Choose 1, 7 or 30 days and review the prompt to enable it for one configured destination. While that destination is active, the app checks up to 20 expired receipts each hour. It verifies the physical directory, generated name, regular file type and SHA-256 digest before deleting each file. Only the latest 5,000 receipts from this installation are tracked. Files from older versions are excluded.
 - **SSH** uses the Windows OpenSSH client and a Linux shell with GNU coreutils, including head, mktemp and ln with -T. A connection stays available for three idle minutes by default. The server needs no installed agent. The local queue admits up to 24 uploads and 256 MB of queued input. The image limit is 48 MB.
-- **Updates** checks the public GitHub release endpoint once a day. Installation remains manual. Statistics start with this version and stay on this PC.
+- **Updates** checks the public GitHub release endpoint once a day. Installation remains manual. Statistics stay on this PC.
 
-Run `powershell -File tests\check.ps1` with the .NET 10 SDK for local checks. Clipboard tests use a private Windows window station. The optional `-SshTest` requires default SSH port and identity settings and sends three synthetic images to a unique temporary directory on the configured server, then removes the verified test files.
+Run `powershell -File tests\check.ps1` with the .NET 10 SDK for local checks. The UI and clipboard checks run on private Windows window stations with synthetic images. Use `-Benchmark` for 4K and 8K measurements or `-SoakSeconds 300` for repeated preview and editor checks. The optional `-SshTest` requires default SSH port and identity settings and sends three synthetic images to a unique temporary directory on the configured server, then removes the verified test files.
 
 ## 🔧 Configuration
 
@@ -113,7 +128,7 @@ Settings are stored in `%APPDATA%\ScreenshotUploader\config.json` (you normally 
 - `port` and `identity_file` (path to a private key) are optional.
 - `hotkey`: `""` turns the shortcut off. `notifications: false` keeps only the error notifications.
 
-The log is in `%APPDATA%\ScreenshotUploader\uploader.log` (*Open log* in the menu).
+The log is in `%APPDATA%\ScreenshotUploader\uploader.log` (**Options → Open log**).
 
 ### 🔑 SSH keys
 

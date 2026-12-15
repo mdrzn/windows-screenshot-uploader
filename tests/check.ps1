@@ -1,4 +1,4 @@
-param([string]$Dotnet = "dotnet", [switch]$SshTest)
+param([string]$Dotnet = "dotnet", [switch]$SshTest, [switch]$Benchmark, [ValidateRange(0,3600)][int]$SoakSeconds=0)
 $ErrorActionPreference = 'Stop'
 $root = Join-Path ([IO.Path]::GetTempPath()) ("suu-check-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory "$root\app" | Out-Null
@@ -12,10 +12,13 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $dll = "$root\app\bin\Release\net10.0-windows\ScreenshotUploader.dll"
 Push-Location $root
 try {
-& $Dotnet $dll
+if ($Benchmark) { & $Dotnet $dll --benchmark } else { & $Dotnet $dll }
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-& $Dotnet $dll --isolated
+& $Dotnet $dll --english
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
+if ($Benchmark) { & $Dotnet $dll --isolated --benchmark } else { & $Dotnet $dll --isolated }
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
+if ($SoakSeconds -gt 0) { & $Dotnet $dll --soak $SoakSeconds; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
 if ($SshTest) { & $Dotnet $dll --ssh-test; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
 } finally {
     Pop-Location
