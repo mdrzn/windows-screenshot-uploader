@@ -8,7 +8,9 @@ Take a screenshot on Windows, get a path you can paste straight into a remote Cl
 
 > 🍎 **On a Mac?** The Mac equivalent is at [**mdrzn/claude-screenshot-uploader**](https://github.com/mdrzn/claude-screenshot-uploader).
 
-![Hovering a thumbnail in the Windows tray panel](docs/preview.png)
+**Hover over a thumbnail in the tray panel on the right** to preview the screenshot on the left. Here, the screenshot shows a Git session in Windows Terminal.
+
+![Windows Terminal screenshot on the left and Screenshot Uploader history on the right](docs/preview.png)
 
 ## 🤔 Why
 

@@ -205,8 +205,19 @@ static class Checks
         using (var g = Graphics.FromImage(bmp)) g.Clear(Color.FromArgb(43, 50, 62));
         popup.DrawToBitmap(bmp, new Rectangle(0, (bmp.Height - popup.Height) / 2, popup.Width, popup.Height));
         panel.DrawToBitmap(bmp, new Rectangle(bmp.Width - panel.Width, 0, panel.Width, panel.Height));
+        // DrawToBitmap does not include the mouse pointer.
+        var thumb = panel.PointToClient(pics[0].PointToScreen(Point.Empty));
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.TranslateTransform(bmp.Width - panel.Width + thumb.X + pics[0].Width / 2, thumb.Y + pics[0].Height / 2);
+            g.ScaleTransform(panel.DeviceDpi / 96f, panel.DeviceDpi / 96f);
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            Point[] pointer = [new(0, 0), new(1, 21), new(6, 16), new(11, 25), new(15, 23), new(10, 14), new(18, 14)];
+            g.FillPolygon(Brushes.White, pointer);
+            g.DrawPolygon(Pens.Black, pointer);
+        }
         bmp.Save("preview.png", System.Drawing.Imaging.ImageFormat.Png);
-        popup.Magnify(true, new PointF(.8f, .78f));
+        popup.Magnify(true, new PointF(.38f, .69f));
         using var zoom = new Bitmap(popup.Width, popup.Height);
         popup.DrawToBitmap(zoom, popup.ClientRectangle);
         zoom.Save("detail.png", System.Drawing.Imaging.ImageFormat.Png);
@@ -244,26 +255,28 @@ static class Checks
         using var img = new Bitmap(980, 540);
         using (var g = Graphics.FromImage(img))
         {
-            g.Clear(Color.FromArgb(245, 247, 251));
-            using var font = new Font("Segoe UI", 18, FontStyle.Bold);
-            using var small = new Font("Segoe UI", 12);
-            g.FillRectangle(Brushes.MidnightBlue, 0, 0, 980, 60);
-            g.DrawString("Workspace    /    Releases", font, Brushes.White, 30, 12);
-            g.DrawString("Build activity", font, Brushes.Black, 36, 93);
-            g.DrawString("Windows   /   last 7 days", small, Brushes.SlateGray, 36, 142);
-            g.DrawString("Deploy to staging", font, Brushes.Black, 571, 94);
-            for (int i = 0; i < 7; i++)
-            {
-                int h = new[] { 68, 138, 100, 193, 118, 126, 207 }[i];
-                g.FillRectangle(Brushes.DodgerBlue, 40 + 68 * i, 422 - h, 47, h);
-                g.DrawString(new[] { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" }[i], small, Brushes.SlateGray, 40 + 68 * i, 438);
-            }
-            g.FillRectangle(Brushes.White, 560, 170, 380, 300);
-            g.DrawString("Release candidate", small, Brushes.DimGray, 596, 202);
-            g.DrawString("Build     #284", small, Brushes.DimGray, 596, 262);
-            g.DrawString("Checks passed", small, Brushes.SeaGreen, 596, 308);
-            g.FillRectangle(Brushes.RoyalBlue, 596, 374, 306, 54);
-            g.DrawString("Deploy", font, Brushes.White, 690, 383);
+            // Self-contained Windows Terminal example. No shell or user data involved.
+            g.Clear(Color.FromArgb(12, 12, 12));
+            using var bar = new SolidBrush(Color.FromArgb(39, 39, 39));
+            using var tab = new SolidBrush(Color.FromArgb(12, 12, 12));
+            using var title = new Font("Segoe UI", 21, GraphicsUnit.Pixel);
+            using var mono = new Font("Cascadia Mono", 26, GraphicsUnit.Pixel);
+            g.FillRectangle(bar, 0, 0, img.Width, 62);
+            g.FillRectangle(tab, 12, 10, 315, 52);
+            g.FillRectangle(Brushes.RoyalBlue, 32, 24, 32, 24);
+            g.DrawString(">_", title, Brushes.White, 31, 19);
+            g.DrawString("PowerShell", title, Brushes.White, 76, 20);
+            g.DrawString("×       +    ⌄", title, Brushes.WhiteSmoke, 281, 19);
+            g.DrawString("─       □       ×", title, Brushes.WhiteSmoke, 814, 17);
+            void Line(int y, string value, Brush color) => g.DrawString(value, mono, color, 31, y);
+            Line(92, "PowerShell 7", Brushes.WhiteSmoke);
+            Line(158, @"PS C:\Projects\demo> git status", Brushes.WhiteSmoke);
+            Line(201, "On branch main", Brushes.WhiteSmoke);
+            Line(256, "Changes not staged for commit:", Brushes.WhiteSmoke);
+            Line(311, "    modified:   README.md", Brushes.Salmon);
+            Line(354, "    modified:   src/app.ts", Brushes.Salmon);
+            Line(443, @"PS C:\Projects\demo> ", Brushes.WhiteSmoke);
+            g.FillRectangle(Brushes.WhiteSmoke, 348, 449, 3, 29);
         }
         var png = Pictures.Encode(img);
         var modified = Editor.Flatten(img, [mask]);
@@ -274,13 +287,13 @@ static class Checks
         }
         using var editor = new Editor(png);
         Check(editor.WindowState == FormWindowState.Normal, "normal editor window");
-        editor.History.Change(0, new(ToolKind.Box, new(583, 358), new(917, 444), Color.Tomato, 4));
-        editor.History.Change(1, new(ToolKind.Arrow, new(437, 224), new(585, 382), Color.Tomato, 5));
-        editor.History.Change(2, new(ToolKind.Step, new(547, 73), new(583, 109), Color.MidnightBlue, 3, "1"));
-        editor.History.Change(3, new(ToolKind.Highlight, new(586, 302), new(741, 335), Color.Gold, 3));
+        editor.History.Change(0, new(ToolKind.Box, new(274, 350), new(460, 396), Color.DeepSkyBlue, 4));
+        editor.History.Change(1, new(ToolKind.Arrow, new(650, 276), new(472, 371), Color.DeepSkyBlue, 5));
+        editor.History.Change(2, new(ToolKind.Step, new(651, 236), new(701, 286), Color.DeepSkyBlue, 3, "1"));
+        editor.History.Change(3, new(ToolKind.Highlight, new(358, 156), new(527, 195), Color.Gold, 3));
         for (int i = 0; i < 2; i++)
         {
-            var bytes = i == 0 ? Editor.Flatten(img, editor.History.Items) : png;
+            var bytes = i == 1 ? Editor.Flatten(img, editor.History.Items) : png;
             File.WriteAllBytes($"fixture{i}.png", bytes);
             using var shot = Pictures.Decode(bytes);
             using var thumb = Pictures.Scale(shot, 180);
