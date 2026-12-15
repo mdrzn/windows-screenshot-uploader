@@ -4,6 +4,8 @@ namespace ScreenshotUploader;
 
 sealed class ToggleSwitch : CheckBox
 {
+    float position;
+    int version;
     internal ToggleSwitch()
     {
         DoubleBuffered = true;
@@ -26,12 +28,19 @@ sealed class ToggleSwitch : CheckBox
         using var fill = new SolidBrush(color);
         g.FillPath(fill, shape);
         int inset = Math.Max(2, (int)Math.Round(3 * dpi));
-        g.FillEllipse(Checked ? Brushes.Black : Brushes.WhiteSmoke, Checked ? bounds.Right - h + inset : bounds.Left + inset, bounds.Top + inset, h - 2 * inset, h - 2 * inset);
+        g.FillEllipse(Checked ? Brushes.Black : Brushes.WhiteSmoke, bounds.Left + inset + (int)((track - h) * position), bounds.Top + inset, h - 2 * inset, h - 2 * inset);
         TextRenderer.DrawText(g, Text, Font, new Rectangle(0, 0, bounds.Left - 3, Height),
             Enabled ? ForeColor : SystemColors.GrayText, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g, ClientRectangle, ForeColor, BackColor);
     }
-    protected override void OnCheckedChanged(EventArgs e) { Invalidate(); base.OnCheckedChanged(e); }
+    protected override void OnCheckedChanged(EventArgs e)
+    {
+        float from = position, to = Checked ? 1 : 0;
+        int change = ++version;
+        if (!IsHandleCreated) position = to;
+        else Motion.Animate(this, 135, t => { if (change == version) { position = from + (to - from) * t; Invalidate(); } });
+        base.OnCheckedChanged(e);
+    }
 }
 
 sealed class Hint : ToolTip

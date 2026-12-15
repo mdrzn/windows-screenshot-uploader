@@ -15,7 +15,11 @@ sealed class Editor : Form
     readonly ImageView view;
     readonly MarkHistory history = new();
     readonly Hint tips = new() { InitialDelay = 380, ReshowDelay = 100 };
-    readonly Panel top = new() { Dock = DockStyle.Top, BackColor = PanelColor };
+    readonly Panel rail = new() { Dock = DockStyle.Top, BackColor = Color.FromArgb(19, 21, 25) };
+    readonly Panel top = new() { BackColor = PanelColor };
+    Button duplicate = null!, remove = null!, background = null!;
+    bool plain;
+    int editingText = -1;
     readonly Panel bottom = new() { Dock = DockStyle.Bottom, BackColor = PanelColor };
     sealed class Canvas : Control
     {
@@ -58,7 +62,8 @@ sealed class Editor : Form
         image = source;
         viewing = preview;
         view = new ImageView(image.Size);
-        ink = palette[0];
+        ink = Features.Current.InkArgb is int saved ? Color.FromArgb(saved) : palette[0];
+        stroke = Math.Clamp(Features.Current.Stroke, 0, 2);
         Text = (preview ? T("Preview", "Anteprima") : T("Annotate", "Annota")) + "   ·   Screenshot Uploader";
         Icon = Icons.App();
         StartPosition = FormStartPosition.Manual;
@@ -80,7 +85,7 @@ sealed class Editor : Form
             }
         };
         Controls.Add(canvas); Controls.Add(bottom);
-        if (!preview) { Controls.Add(top); BuildToolbar(); }
+        if (!preview) { Controls.Add(rail); rail.Controls.Add(top); BuildToolbar(); }
         BuildFooter();
         canvas.Paint += (_, e) => PaintCanvas(e.Graphics);
         canvas.Resize += (_, _) => { view.Resize(canvas.ClientSize); UpdateInfo(); };
@@ -89,6 +94,22 @@ sealed class Editor : Form
         canvas.MouseUp += End;
         canvas.MouseWheel += (_, e) => Zoom(view.Scale * (float)Math.Pow(1.2, e.Delta / 120d), e.Location);
         canvas.MouseDoubleClick += (_, e) => { if (viewing && e.Button == MouseButtons.Left) Zoom(view.Scale <= view.FitScale ? 1 : view.FitScale, e.Location); };
+        canvas.MouseDoubleClick += (_, e) =>
+        {
+            if (viewing || e.Button != MouseButtons.Left || kind is ToolKind.Text or ToolKind.Step) return;
+            var point = view.ToImage(e.Location);
+            for (int i = history.Items.Count - 1; i >= 0; i--)
+            {
+                var mark = history.Items[i];
+                if (!mark.Contains(point, 4 / view.Scale)) continue;
+                CancelStroke(); SetTool(ToolKind.Select); selected = i; PickStyle(mark);
+                if (mark.Tool == ToolKind.Text)
+                {
+                    editingText = i; StartText(mark.A); text!.Text = mark.Label; text.SelectAll();
+                }
+                UpdateInfo(); return;
+            }
+        };
         canvas.MouseCaptureChanged += (_, _) => { if (!canvas.Capture && (origin.HasValue || panning)) CancelStroke(); };
         Deactivate += (_, _) => { space = false; CancelStroke(); };
         KeyUp += (_, e) => { if (e.KeyCode == Keys.Space) { space = false; UpdateCursor(); } };
@@ -159,7 +180,17 @@ sealed class Editor : Form
         weight = Command(top, T("Stroke width", "Spessore"), "2×", () =>
         {
             stroke = (stroke + 1) % 3;
-            if (selected >= 0 && SelectedMark.CanResize) history.Change(selected, SelectedMark with { Stroke = WidthOfStroke });
+            SaveStyle();
+            if (selected >= 0 && SelectedMark.Tool == ToolKind.Text) ResizeText(SelectedMark);
+            else if (selected >= 0 && SelectedMark.CanResize) history.Change(selected, SelectedMark with { Stroke = WidthOfStroke });
+            UpdateInfo();
+        });
+        duplicate = Command(top, T("Duplicate", "Duplica") + " · Ctrl+D", "\uE8C8", Duplicate, true);
+        remove = Command(top, T("Delete", "Elimina") + " · Del", "\uE74D", Delete, true);
+        background = Command(top, T("Text background", "Sfondo testo"), "Aa", () =>
+        {
+            plain = !plain;
+            if (selected >= 0) history.Change(selected, SelectedMark with { Plain = plain });
             UpdateInfo();
         });
         undo = Command(top, T("Undo", "Annulla") + "  ·  Ctrl+Z", "\uE7A7", Undo, true);
@@ -186,20 +217,9 @@ sealed class Editor : Form
     void LayoutBars()
     {
         int w = ClientSize.Width;
-        top.Height = D(52); bottom.Height = D(50);
+        rail.Height = D(58); bottom.Height = D(50);
         void Place(Control c, int x, int width, int h = 32) => c.SetBounds(x, D(9), D(width), D(h));
-        if (!viewing)
-        {
-            bool compact = w < D(545);
-            int step = Math.Clamp((int)(w * 96d / DeviceDpi - (compact ? 173 : 289)) / 8, 22, 39);
-            int i = 0;
-            foreach (var b in tools) Place(b, D(8 + step * i++), step - 2);
-            int x = 13 + step * i;
-            foreach (var b in colors) { b.Visible = !compact; if (!compact) { Place(b, D(x), 23); x += 23; } }
-            Place(top.Controls["custom"]!, D(x + 3), 32);
-            Place(weight, D(x + 38), 42);
-            Place(undo, w - D(76), 32); Place(redo, w - D(42), 32);
-        }
+        if (!viewing) LayoutTools();
         Place(bottom.Controls["minus"]!, D(6), 30);
         Place(scaleLabel, D(36), 56);
         Place(bottom.Controls["plus"]!, D(92), 30);
@@ -209,6 +229,65 @@ sealed class Editor : Form
         detail.SetBounds(D(204), D(10), Math.Max(0, w - D(420)), D(30));
         detail.Visible = w > D(550);
         tips.SetToolTip(detail, T("Mouse wheel to zoom · Space + drag to pan · Shift to constrain", "Rotella per zoom · Spazio e trascina per spostare · Maiusc per vincolare"));
+    }
+
+    void LayoutTools()
+    {
+        if (undo == null) return;
+        var tool = selected >= 0 ? SelectedMark.Tool : kind;
+        bool color = tool is not (ToolKind.Cover or ToolKind.Select);
+        bool size = tool is ToolKind.Text or ToolKind.Box or ToolKind.Arrow or ToolKind.Oval;
+        int available = Math.Max(1, ClientSize.Width * 96 / DeviceDpi - 12);
+        int fixedWidth = 84 + (color ? 33 : 0) + (size ? 40 : 0) + (tool == ToolKind.Text ? 33 : 0) + (selected >= 0 ? 64 : 0);
+        bool showColors = color && available >= fixedWidth + 8 * 27 + 115;
+        if (showColors) fixedWidth += 115;
+        int step = Math.Clamp((available - fixedWidth) / 8, 20, 37);
+        int width = D(step * 8 + fixedWidth);
+        top.SetBounds((ClientSize.Width - width) / 2, D(7), width, D(45));
+        if (top.Region == null || top.Tag is not Size old || old != top.Size) { Motion.Round(top, D(10)); top.Tag = top.Size; }
+        int x = 6;
+        void Slot(Control button, int span, bool show = true)
+        {
+            button.Visible = show;
+            if (!show) return;
+            button.SetBounds(D(x), D(6), D(span - 1), D(33)); x += span;
+        }
+        foreach (var b in tools) Slot(b, step);
+        x += 4;
+        foreach (var c in colors) Slot(c, 23, showColors);
+        Slot(top.Controls["custom"]!, 33, color);
+        Slot(weight, 40, size);
+        Slot(background, 33, tool == ToolKind.Text);
+        background.BackColor = plain ? PanelColor : Active;
+        Slot(duplicate, 32, selected >= 0); Slot(remove, 32, selected >= 0);
+        x += 4; Slot(undo, 32); Slot(redo, 32);
+    }
+
+    void PickStyle(Mark mark)
+    {
+        ink = mark.Ink; plain = mark.Plain;
+        float unit = Math.Max(1.5f, Math.Max(image.Width, image.Height) / 460f);
+        stroke = Math.Clamp((int)Math.Round(mark.Stroke * 2 / unit) - 1, 0, 2);
+    }
+    void SaveStyle()
+    {
+        var f = Features.Current;
+        if ((selected >= 0 ? SelectedMark.Tool : kind) != ToolKind.Highlight) f.InkArgb = ink.ToArgb();
+        f.Stroke = stroke;
+        f.Save();
+    }
+    void Duplicate()
+    {
+        if (selected < 0) return;
+        CommitText(); CancelStroke();
+        var copy = SelectedMark.Shifted(new(18 / view.Scale, 18 / view.Scale), image.Size);
+        if (copy.Tool == ToolKind.Step) copy = copy with { Label = history.NextStep.ToString() };
+        selected = history.Items.Count; history.Change(selected, copy); UpdateInfo();
+    }
+    void Delete()
+    {
+        if (selected < 0) return;
+        CommitText(); CancelStroke(); history.Change(selected, null); selected = -1; UpdateInfo();
     }
 
     sealed class InkChoice : Button
@@ -241,7 +320,7 @@ sealed class Editor : Form
     Mark SelectedMark => history.Items[selected];
     void SetInk(Color value)
     {
-        ink = value;
+        ink = value; SaveStyle();
         if (selected >= 0 && SelectedMark.Tool != ToolKind.Cover) history.Change(selected, SelectedMark with { Ink = value });
         UpdateInfo();
     }
@@ -267,9 +346,12 @@ sealed class Editor : Form
         detail.Text = $"{view.ImageSize.Width} × {view.ImageSize.Height}" + (viewing ? "" : "    ·    " + labels[(int)kind]);
         if (!viewing)
         {
+            LayoutTools();
             undo.Enabled = history.CanUndo;
             redo.Enabled = history.CanRedo;
-            weight.Tag = new[] { "1×", "2×", "3×" }[stroke]; weight.Invalidate();
+            bool isText = (selected >= 0 ? SelectedMark.Tool : kind) == ToolKind.Text;
+            weight.Tag = isText ? new[] { "S", "M", "L" }[stroke] : new[] { "1×", "2×", "3×" }[stroke];
+            tips.SetToolTip(weight, isText ? T("Text size", "Dimensione testo") : T("Stroke width", "Spessore")); weight.Invalidate();
             for (int i = 0; i < tools.Count; i++)
             {
                 tools[i].BackColor = i == (int)kind ? Active : PanelColor;
@@ -281,8 +363,8 @@ sealed class Editor : Form
         canvas.Invalidate();
     }
 
-    void Undo() { CancelStroke(); selected = -1; history.Undo(); UpdateInfo(); }
-    void Redo() { CancelStroke(); selected = -1; history.Redo(); UpdateInfo(); }
+    void Undo() { CommitText(); CancelStroke(); selected = -1; history.Undo(); UpdateInfo(); }
+    void Redo() { CommitText(); CancelStroke(); selected = -1; history.Redo(); UpdateInfo(); }
     void Fit() { CommitText(); CancelStroke(); view.Fit(); UpdateInfo(); }
     void Zoom(float scale, PointF anchor)
     {
@@ -303,7 +385,16 @@ sealed class Editor : Form
         if (e.Button != MouseButtons.Left || viewing) return;
         var point = view.ToImage(e.Location);
         if (point != view.Constrain(point)) return;
-        if (kind == ToolKind.Text) { StartText(point); return; }
+        if (kind == ToolKind.Text)
+        {
+            for (int i = history.Items.Count - 1; i >= 0; i--)
+            {
+                var label = history.Items[i];
+                if (label.Tool != ToolKind.Text || !label.Contains(point, 1 / view.Scale)) continue;
+                PickStyle(label); editingText = i; StartText(label.A); text!.Text = label.Label; text.SelectAll(); UpdateInfo(); return;
+            }
+            StartText(point); return;
+        }
         if (kind == ToolKind.Step)
         {
             var radius = WidthOfStroke * 6;
@@ -325,6 +416,7 @@ sealed class Editor : Form
                 for (int i = history.Items.Count - 1; i >= 0; i--)
                     if (history.Items[i].Contains(point, 4 / view.Scale)) { selected = i; break; }
             }
+            if (selected >= 0) PickStyle(SelectedMark);
             UpdateInfo();
             if (selected < 0) return;
         }
@@ -412,15 +504,21 @@ sealed class Editor : Form
         text = null;
         var value = input.Text.Trim();
         input.Dispose();
+        var index = editingText; editingText = -1;
         if (value.Length == 0 || textCancelled) return;
-        float height = Math.Min(image.Height, Math.Max(16, WidthOfStroke * 10));
+        history.Change(index >= 0 ? index : history.Items.Count, TextMark(value, textAt));
+        UpdateInfo();
+    }
+    void ResizeText(Mark existing) => history.Change(selected, TextMark(existing.Label, existing.A));
+    Mark TextMark(string value, PointF textAt)
+    {
+        float height = Math.Min(image.Height, Math.Max(10 * (stroke + 1), WidthOfStroke * 10));
         using var font = new Font("Segoe UI", height * .60f, FontStyle.Bold, GraphicsUnit.Pixel);
         using var g = canvas.CreateGraphics();
         float width = g.MeasureString(value, font, 99999, StringFormat.GenericTypographic).Width + height * .65f;
         if (width > image.Width) { height *= image.Width / width; width = image.Width; }
-        var m = new Mark(ToolKind.Text, textAt, new(textAt.X + width, textAt.Y + height), ink, WidthOfStroke, value);
-        history.Change(history.Items.Count, m.Shifted(PointF.Empty, image.Size));
-        UpdateInfo();
+        var m = new Mark(ToolKind.Text, textAt, new(textAt.X + width, textAt.Y + height), ink, WidthOfStroke, value, plain);
+        return m.Shifted(PointF.Empty, image.Size);
     }
 
     void PaintCanvas(Graphics g)
@@ -541,7 +639,7 @@ sealed class Editor : Form
         {
             case Keys.Escape:
                 if (origin != null || panning) CancelStroke();
-                else if (selected >= 0) { selected = -1; canvas.Invalidate(); }
+                else if (selected >= 0) { selected = -1; UpdateInfo(); }
                 else Close();
                 return true;
             case Keys.Control | Keys.D0: Fit(); return true;
@@ -556,8 +654,8 @@ sealed class Editor : Form
             case Keys.Control | Keys.Enter: Finish(); return true;
             case Keys.Control | Keys.Z: Undo(); return true;
             case Keys.Control | Keys.Y: case Keys.Control | Keys.Shift | Keys.Z: Redo(); return true;
-            case Keys.Delete when selected >= 0:
-                CancelStroke(); history.Change(selected, null); selected = -1; UpdateInfo(); return true;
+            case Keys.Control | Keys.D: Duplicate(); return true;
+            case Keys.Delete when selected >= 0: Delete(); return true;
             case Keys.V: SetTool(ToolKind.Select); return true;
             case Keys.A: SetTool(ToolKind.Arrow); return true;
             case Keys.R: SetTool(ToolKind.Box); return true;

@@ -80,13 +80,20 @@ static class Checks
         var wait = Stopwatch.StartNew();
         while (uploads.Any(t => !t.IsCompleted) && wait.ElapsedMilliseconds < 8000) { Application.DoEvents(); Thread.Sleep(10); }
         Check(collection.Count == 3 && collection.SequenceEqual(Store.History.Take(3).Reverse().Select(u => u.Remote)), "three queued uploads in capture order");
+        var ordered = collection.ToArray();
+        app.Adjust(ordered[0], ordered[2]);
+        Check(collection.SequenceEqual(new[] { ordered[1], ordered[2], ordered[0] }), "reorder collection");
+        app.Adjust(ordered[1], null);
+        Check(collection.Count == 2 && Store.History.Any(u => u.Remote == ordered[1]), "exclude keeps history");
         app.ToggleBatch();
         Check(app.Paused, "restore pause after collection");
         CheckEditor(args.Contains("--benchmark"));
-        for (int i = 0; i < 3; i++) Store.History[i] = Store.History[i] with { Date = DateTime.Today.AddHours(11).AddMinutes(-17 * i) };
+        for (int i = 0; i < Store.History.Count; i++)
+            Store.History[i] = Store.History[i] with { Date = DateTime.Now.AddMinutes(-11 * i) };
         using var panel = new Dashboard(app, (key, thumb) =>
         {
             int index = Store.History.FindIndex(u => u.Remote == key);
+            if (app.Collecting && index == 2) index = 0;
             return index is 0 or 1 ? $"fixture{index}{(thumb ? ".thumb" : "")}.png" : "";
         });
         panel.RefreshRows();
@@ -115,6 +122,17 @@ static class Checks
         }
         TestHover(panel, original);
         TrayInteraction(panel, app);
+        app.ToggleBatch();
+        var film = (List<string>)app.Paths;
+        film.AddRange(Store.History.Take(3).Reverse().Select(u => u.Remote));
+        panel.RefreshRows();
+        using (var rendered = new Bitmap(panel.Width, panel.Height))
+        {
+            panel.DrawToBitmap(rendered, panel.ClientRectangle);
+            rendered.Save("collection.png", System.Drawing.Imaging.ImageFormat.Png);
+        }
+        app.CancelBatch();
+        Check(app.Paused && !app.Collecting, "cancel collection restores manual mode");
         using (var setup = new SettingsForm(app) { Opacity = 0 })
         {
             setup.Show(); Application.DoEvents();
@@ -124,10 +142,20 @@ static class Checks
             setup.Close();
         }
         using var editor = new Editor(original);
-        using var toast = new Toast("Test", "Example", false, null);
+        using var toast = new Toast("Upload complete", "Demo · 16 KB · 0.4s · Copied", false, null, File.ReadAllBytes("fixture0.thumb.png"));
         panel.Show(); toast.Opacity = 0; toast.Show(); Application.DoEvents();
+        using (var shot = new Bitmap(toast.Width, toast.Height))
+        {
+            toast.DrawToBitmap(shot, toast.ClientRectangle);
+            shot.Save("toast.png", System.Drawing.Imaging.ImageFormat.Png);
+        }
         Check(panel.Visible && toast.Visible, "toast leaves dashboard open");
         toast.Close();
+        bool retried = false;
+        using var failed = new Toast("Upload failed", "Connection interrupted", true, null, null, () => retried = true) { Opacity = 0 };
+        failed.Show();
+        failed.Controls.OfType<Button>().Single().PerformClick();
+        Check(retried && !failed.Visible, "explicit retry closes failed toast");
         return 0;
     }
     static void SendKey(Control target, Keys key)
@@ -138,9 +166,13 @@ static class Checks
     static void TrayInteraction(Dashboard panel, TrayApp app)
     {
         SendKey(panel, Keys.Control | Keys.D1);
+        SendKey(panel, Keys.Down);
+        SendKey(panel, Keys.Down);
+        Check((int)typeof(Dashboard).GetField("cursor", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(panel)! == 1, "keyboard history navigation");
         SendKey(panel, Keys.Control | Keys.A);
         SendKey(panel, Keys.D2);
         SendKey(panel, Keys.PageDown);
+        Check((int)typeof(Dashboard).GetField("offset", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(panel)! == 3, "scroll stops at last full viewport");
         SendKey(panel, Keys.Escape);
         SendKey(panel, Keys.F1);
         Check(panel.Controls.OfType<Label>().Any(l => l.Text is "Shortcuts" or "Scorciatoie"), "shortcut help");
@@ -320,6 +352,16 @@ static class Checks
         editor.Surface.Controls.OfType<TextBox>().Single().Text = "release";
         SendKey(editor, Keys.Enter);
         Check(editor.History.Items.Count == 6 && editor.History.Items.Last().Label == "release", "redo and text via keyboard");
+        Drag("Down", 226, 87);
+        editor.Surface.Controls.OfType<TextBox>().Single().Text = "build";
+        SendKey(editor, Keys.Enter);
+        Check(editor.History.Items.Count == 6 && editor.History.Items.Last().Label == "build", "edit text in place");
+        SendKey(editor, Keys.V);
+        Drag("Down", 226, 87); Drag("Up", 226, 87);
+        SendKey(editor, Keys.Control | Keys.D);
+        Check(editor.History.Items.Count == 7, "duplicate selected text");
+        SendKey(editor, Keys.Delete);
+        Check(editor.History.Items.Count == 6, "delete duplicate");
         editor.Close();
         Check(editor.Result == null, "close discards draft");
         if (benchmark)

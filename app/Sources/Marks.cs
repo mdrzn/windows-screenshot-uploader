@@ -4,7 +4,7 @@ namespace ScreenshotUploader;
 
 enum ToolKind { Select, Arrow, Box, Oval, Highlight, Cover, Step, Text }
 
-sealed record Mark(ToolKind Tool, PointF A, PointF B, Color Ink, float Stroke, string Label = "")
+sealed record Mark(ToolKind Tool, PointF A, PointF B, Color Ink, float Stroke, string Label = "", bool Plain = false)
 {
     public RectangleF Box => RectangleF.FromLTRB(Math.Min(A.X, B.X), Math.Min(A.Y, B.Y), Math.Max(A.X, B.X), Math.Max(A.Y, B.Y));
     public bool CanResize => Tool is not (ToolKind.Step or ToolKind.Text);
@@ -62,7 +62,7 @@ sealed record Mark(ToolKind Tool, PointF A, PointF B, Color Ink, float Stroke, s
             case ToolKind.Text:
             case ToolKind.Step:
                 bool circle = Tool == ToolKind.Step;
-                if (circle) g.FillEllipse(brush, r); else g.FillRectangle(brush, r);
+                if (circle) g.FillEllipse(brush, r); else if (!Plain) g.FillRectangle(brush, r);
                 using (var font = new Font("Segoe UI", Math.Max(1, r.Height * (circle ? 0.51f : 0.60f)), FontStyle.Bold, GraphicsUnit.Pixel))
                 using (var format = new StringFormat(StringFormat.GenericTypographic)
                 {
@@ -70,7 +70,7 @@ sealed record Mark(ToolKind Tool, PointF A, PointF B, Color Ink, float Stroke, s
                     LineAlignment = StringAlignment.Center,
                     FormatFlags = StringFormatFlags.NoWrap
                 })
-                    g.DrawString(Label, font, Ink.R * 0.299 + Ink.G * 0.587 + Ink.B * 0.114 > 146 ? Brushes.Black : Brushes.White, r, format);
+                    g.DrawString(Label, font, Plain ? brush : Ink.R * 0.299 + Ink.G * 0.587 + Ink.B * 0.114 > 146 ? Brushes.Black : Brushes.White, r, format);
                 break;
         }
     }

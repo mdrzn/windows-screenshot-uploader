@@ -10,6 +10,8 @@ sealed class Features
 {
     static string FileName => Path.Combine(Store.Dir, "features.json");
     public static Features Current = new();
+    public int? InkArgb { get; set; }
+    public int Stroke { get; set; } = 1;
     public bool Paused { get; set; }
     public bool Dual { get; set; } = true;
     public bool Warm { get; set; } = true;

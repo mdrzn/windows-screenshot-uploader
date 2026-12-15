@@ -146,10 +146,11 @@ sealed class TrayApp : ApplicationContext
         if ((!paused || annotate) && !editing && Clip.Sequence != lastSequence && !Store.Demo) Read(false);
     }
     void UploadClipboard() => Read(true);
-    internal void EditCopy(byte[] bytes)
+    internal void EditCopy(byte[] bytes, string? replace = null)
     {
         if (Store.Demo) return;
-        _ = Submit(bytes, null, Clip.Sequence, true, true, batch);
+        if (replace != null && (batch == null || !batch.Contains(replace) || !CanAdjust)) return;
+        _ = Transfer(bytes, null, Clip.Sequence, true, true, batch, null, replace);
     }
     void Read(bool manual)
     {
@@ -172,7 +173,9 @@ sealed class TrayApp : ApplicationContext
         catch (Exception e) { Notify(L("Upload failed"), e.Message, true); }
     }
 
-    async Task Submit(byte[]? bytes, Bitmap? bitmap, uint seq, bool manual, bool edit, List<string>? group, Server? destination = null)
+    Task Submit(byte[]? bytes, Bitmap? bitmap, uint seq, bool manual, bool edit, List<string>? group, Server? destination = null)
+        => Transfer(bytes, bitmap, seq, manual, edit, group, destination, null);
+    async Task Transfer(byte[]? bytes, Bitmap? bitmap, uint seq, bool manual, bool edit, List<string>? group, Server? destination, string? replace, int? retryMode = null)
     {
         using var source = bitmap;
         var server = (destination ?? (group == batch ? batchServer : null) ?? Store.ActiveServer)?.Clone();
@@ -182,7 +185,9 @@ sealed class TrayApp : ApplicationContext
         pending += cost;
         busy++;
         UpdateState();
-        var mode = prefs.Mode;
+        var mode = retryMode ?? prefs.Mode;
+        bool belongsToBatch = group != null && group == batch;
+        byte[]? retry = null;
         await queue.WaitAsync();
         try
         {
@@ -219,11 +224,13 @@ sealed class TrayApp : ApplicationContext
             var digest = mode == 0 && hash.Length > 64 ? hash[64..] : await Task.Run(() => Convert.ToHexString(SHA256.HashData(data)));
             var dual = group == null && prefs.Dual;
             var makeNative = dual && !Store.Demo && Clip.Sequence == seq;
-            var cache = prefs.Cache && !Store.Demo;
+            var cache = (prefs.Cache || Store.NotifySuccess) && !Store.Demo;
             var preparation = Task.Run(() => new Clip.Prepared(png, makeNative, cache));
+            retry = png;
             var transfer = Uploader.Upload(server, data, Uploader.NewName());
             using var prepared = await preparation;
             var remote = await transfer;
+            retry = null;
             var ms = timer.ElapsedMilliseconds;
             lastError = null;
             lastHash = hash;
@@ -231,20 +238,31 @@ sealed class TrayApp : ApplicationContext
             lastPath = remote;
             Store.AddHistory(remote, server.Name);
             prefs.Add(server, remote, data.Length, png.Length, digest, ms);
-            group?.Add(remote);
+            int slot = replace == null ? -1 : group?.IndexOf(replace) ?? -1;
+            if (slot >= 0) group![slot] = remote;
+            else group?.Add(remote);
             var copied = Copy(group == null ? remote : string.Join("\r\n", group), dual ? png : null, seq, prepared);
             Log.Info($"Uploaded {remote} ({data.Length} bytes, {ms} ms), copied={copied}");
             if (prefs.Cache) await Task.Run(() => Pictures.Cache(remote, png, prepared.Thumb));
             if (Store.NotifySuccess || !copied)
-                Notify(group != null ? T($"Collection · {group.Count}", $"Raccolta · {group.Count}") : T("Upload complete", "Upload completato"),
-                    copied ? $"{server.Name}   ·   {Features.Size(data.Length)}   ·   {ms} ms" : T("Clipboard changed. Open history.", "Appunti cambiati. Apri cronologia."), false, OpenPanel);
+                Uploaded(remote, server.Name, group?.Count, copied, Features.Size(data.Length), ms, prepared.Thumb);
         }
         catch (Exception e)
         {
             prefs.Errors++; prefs.Save();
             lastError = e.Message;
             Log.Error(e.Message);
-            Notify(L("Upload failed"), e.Message, true, OpenLog);
+            if (retry == null) Notify(L("Upload failed"), e.Message, true, OpenLog);
+            else
+            {
+                var failed = retry;
+                Notify(L("Upload failed"), server.Name + " · " + e.Message, true, OpenLog, null, () =>
+                {
+                    if (belongsToBatch && group != batch) { Notify(L("Error"), T("Collection closed", "Raccolta chiusa"), true); return; }
+                    if (replace != null && group?.Contains(replace) != true) return;
+                    _ = Transfer(failed, null, seq, true, false, group == batch ? group : null, server, replace, mode);
+                });
+            }
         }
         finally
         {
@@ -263,6 +281,27 @@ sealed class TrayApp : ApplicationContext
         return true;
     }
 
+    public IReadOnlyList<string> Paths => batch is null ? Array.Empty<string>() : batch;
+    public bool CanAdjust => busy == 0 && importing == 0;
+    internal void Adjust(string path, string? target)
+    {
+        if (!CanAdjust || batch == null || path == target) return;
+        int from = batch.IndexOf(path), to = target == null ? -1 : batch.IndexOf(target);
+        if (from < 0 || target != null && to < 0) return;
+        batch.RemoveAt(from);
+        if (to >= 0) batch.Insert(to, path);
+        if (!Store.Demo && Clip.IsOwn && Clip.Sequence == lastSequence)
+            Copy(string.Join("\r\n", batch), null, lastSequence);
+        UpdateState();
+    }
+    internal void CancelBatch()
+    {
+        if (batch == null || !CanAdjust) return;
+        batch = null; batchServer = null; lastHash = "";
+        if (pauseAfterBatch) SetPaused(true, temporary: true);
+        pauseAfterBatch = false;
+        UpdateState();
+    }
     public void ToggleBatch()
     {
         if (batch == null)
@@ -325,7 +364,7 @@ sealed class TrayApp : ApplicationContext
                 catch (Exception e) { Notify(L("Upload failed"), e.Message, true); }
             }
         }
-        finally { importing--; }
+        finally { importing--; UpdateState(); }
     }
 
     public string BatchLabel => batch == null ? T("Collect", "Raccogli") : T($"Finish ({batch.Count})", $"Fine ({batch.Count})");
@@ -366,7 +405,7 @@ sealed class TrayApp : ApplicationContext
             if (System.Version.Parse(tag) > System.Version.Parse(Version))
             {
                 Available = tag;
-                if (panel?.Visible == true) panel.RefreshRows();
+                if (panel?.Visible == true) { panel.RefreshRows(); Place(panel); }
                 Notify(T("Update available", "Aggiornamento disponibile"), tag, false, Releases);
             }
             else if (manual) Notify(T("Up to date", "App aggiornata"), Version, false);
@@ -391,7 +430,7 @@ sealed class TrayApp : ApplicationContext
                     prefs.Save();
                     Store.History.RemoveAll(u => u.Remote == item.Remote && u.Server == s.Name);
                     Store.SaveHistory();
-                    if (panel?.Visible == true) panel.RefreshRows();
+                    if (panel?.Visible == true) { panel.RefreshRows(); Place(panel); }
                 }
             }
         }
@@ -400,7 +439,8 @@ sealed class TrayApp : ApplicationContext
     }
     // ------------------------------------------------------------ stato
     public void TogglePause() => SetPaused(!paused);
-    void SetPaused(bool value, bool temporary = false)
+    internal void SwitchAutomatic() => SetPaused(!paused, redraw: annotate);
+    void SetPaused(bool value, bool temporary = false, bool redraw = true)
     {
         if (!temporary)
         {
@@ -412,7 +452,7 @@ sealed class TrayApp : ApplicationContext
         // alla ripresa non si carica quello che e' stato copiato durante la pausa
         if (!paused) lastSequence = Clip.Sequence;
         Log.Info(paused ? "Paused" : "Resumed");
-        UpdateState();
+        UpdateState(redraw);
     }
 
     public void SwitchServer(string key)
@@ -472,12 +512,12 @@ sealed class TrayApp : ApplicationContext
         _ => Store.ActiveServer == null ? L("No server configured") : L("Active — new images are uploaded"),
     };
 
-    void UpdateState()
+    void UpdateState(bool redraw = true)
     {
         tray.Icon = icons[State];
         var text = (Collecting ? BatchLabel + " · " : "") + $"Screenshot Uploader — {StatusText}" + (Store.ActiveServer is Server s ? $"\n{s.Name}" : "");
         tray.Text = text.Length > 127 ? text[..127] : text;
-        if (panel?.Visible == true) panel.RefreshRows();
+        if (redraw && panel?.Visible == true) { panel.RefreshRows(); Place(panel); }
     }
 
     Rectangle? IconRect()
@@ -580,14 +620,34 @@ sealed class TrayApp : ApplicationContext
 
     void OpenFolder() => Process.Start(new ProcessStartInfo(Store.Dir) { UseShellExecute = true });
 
-    public void Notify(string title, string text, bool error, Action? onClick = null)
+    long lastToast;
+    int burst;
+    string? burstServer;
+    void Uploaded(string remote, string server, int? count, bool copied, string size, long ms, byte[]? thumb)
+    {
+        long now = Environment.TickCount64;
+        burst = burstServer == server && now - lastToast < 3000 && toast?.Visible == true ? burst + 1 : 1;
+        string title = count.HasValue ? T($"Collection · {count}", $"Raccolta · {count}") :
+            burst == 1 ? T("Upload complete", "Upload completato") : T($"{burst} uploads", "{burst} caricamenti");
+        var info = copied ? T("Copied", "Copiato") : T("Clipboard unchanged", "Appunti invariati");
+        Notify(title, server + " · " + size + " · " + (ms / 1000d).ToString("0.0") + "s · " + info, false, () =>
+        {
+            OpenPanel();
+            if (prefs.Cache && File.Exists(Pictures.FileFor(remote))) panel?.OpenUpload(remote);
+        }, thumb);
+        lastToast = now; burstServer = server;
+    }
+    public void Notify(string title, string text, bool error, Action? onClick = null, byte[]? thumb = null, Action? retry = null)
     {
         if (Store.Demo) return;
         toast?.Close();
-        toast = new Toast(title, text, error, onClick);
+        burstServer = null;
+        var current = new Toast(title, text, error, onClick, thumb, retry);
+        toast = current;
+        current.FormClosed += (_, _) => { if (toast == current) toast = null; };
         Place(toast);
-        toast.Show();
-        Place(toast);
+        current.Show();
+        if (!current.IsDisposed) Place(current);
     }
 
     void Quit()

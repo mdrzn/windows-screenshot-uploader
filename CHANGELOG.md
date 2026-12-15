@@ -5,6 +5,14 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.0] - 2026-12-15
+
+- Scroll history continuously, preview with the keyboard and see dimensions, size and relative time.
+- Review collections in a filmstrip. Reorder paths, exclude a screenshot or annotate a new copy in place.
+- Edit and duplicate annotations with a contextual toolbar. Set text size and background and remember drawing preferences.
+- Group upload notifications, pause dismissal on hover and retry a failed transfer from its notification.
+- Defer focus checks when showing hover previews. Respect reduced motion for transitions.
+
 ## [2.2.0] - 2026-12-15
 
 - Hover a local thumbnail for a preview and hold Shift to magnify the area under the pointer. Open the viewer to annotate a separate copy.
