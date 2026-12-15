@@ -383,6 +383,7 @@ sealed class TrayApp : ApplicationContext
         finally { cleaning = false; }
     }
     // ------------------------------------------------------------ stato
+    public void TogglePause() { SetPaused(!paused); panel?.RefreshRows(); }
     void SetPaused(bool value)
     {
         paused = value;

@@ -4,7 +4,7 @@ Take a screenshot on Windows, get a path you can paste straight into a remote Cl
 
 ![Platform](https://img.shields.io/badge/platform-Windows_10%2F11-blue.svg)
 ![License](https://img.shields.io/badge/license-GPLv3-blue.svg)
-![Version](https://img.shields.io/badge/version-2.1.0-orange.svg)
+![Version](https://img.shields.io/badge/version-2.1.1-orange.svg)
 
 > 🍎 **On a Mac?** The Mac equivalent is at [**mdrzn/claude-screenshot-uploader**](https://github.com/mdrzn/claude-screenshot-uploader).
 
@@ -76,10 +76,10 @@ Only **new** images are uploaded: whatever is already in the clipboard when the 
 
 ### Workflow in 2.1
 
-Left-click the tray icon for **History**, **Statistics** and **Options**. Right-click for the classic quick menu. Pin the panel to keep it open while dragging files from Explorer, or click the drop area to choose PNG, JPEG, BMP or GIF files. GIF imports use the first frame. Use **Explorer · Send to** to install or remove the shortcut for the current Windows user.
+Left-click the tray icon for **History**, **Statistics** and **Options**. Right-click for the classic quick menu. Pin the panel to keep it open while dragging files from Explorer, or click the folder icon to choose PNG, JPEG, BMP or GIF files. GIF imports use the first frame. Use **Explorer · Send to** to install or remove the shortcut for the current Windows user.
 
 - **Collect** starts a group on the current server. Each screenshot uploads immediately. Starting while paused temporarily resumes capture until you finish. The clipboard lists successful paths in capture order, one per line. **Finish** copies the list again and closes the group. You can also select rows or copy the latest 2, 3 or 5 paths.
-- **Annotate next** lets you add arrows, rectangles, highlights and solid black masks before uploading. Press Esc to discard. To edit an existing image, pause first, take a screenshot, then choose **Edit clipboard**. A copy already sent to a server cannot be redacted this way.
+- **Annotate** lets you add arrows, rectangles, highlights and solid black masks before uploading. Press Esc to discard. To edit an existing image, pause first, take a screenshot, then choose **Annotate**. A copy already sent to a server cannot be redacted this way.
 - **Dual clipboard** publishes Unicode text, PNG and a Windows bitmap. The receiving app chooses the format. Use **Path** or **Image** in History to force one format. Click a thumbnail to preview. Collection mode writes text only.
 - **Original** keeps the original clipboard PNG. **Smart** tries a smaller PNG with matching pixels on images up to 12 MP and 12 MB. **AI** limits the longest side to 2560 pixels. History keeps the full-size version, including any annotations.
 - **Local data** includes counters, recent paths and upload receipts in the app data directory. The optional local image cache holds up to 15 images within 100 MB plus thumbnails. Turning the cache off clears those pictures. Previous versions have no thumbnails.

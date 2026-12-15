@@ -11,14 +11,14 @@ sealed class SurfaceButton : Button
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.Clear(Parent?.BackColor ?? Color.Black);
+        g.Clear(Parent is Dashboard && Tag is string ? Color.FromArgb(15, 17, 20) : Parent?.BackColor ?? Color.Black);
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         int radius = Math.Max(4, DeviceDpi / 14);
         var bounds = new Rectangle(1, 1, Width - 2, Height - 2);
         using var shape = new System.Drawing.Drawing2D.GraphicsPath();
         shape.AddRoundedRectangle(bounds, new Size(radius, radius));
         var color = Enabled && hover ? FlatAppearance.MouseOverBackColor : BackColor;
-        if (color == Parent?.BackColor) color = Color.FromArgb(48, 55, 67);
+
         using var fill = new SolidBrush(color);
         g.FillPath(fill, shape);
         if (FlatAppearance.BorderSize > 0 || Focused && ShowFocusCues)
@@ -26,15 +26,15 @@ sealed class SurfaceButton : Button
             using var border = new Pen(Focused ? Color.White : FlatAppearance.BorderColor, 1);
             g.DrawPath(border, shape);
         }
-        TextRenderer.DrawText(g, Text, Font, bounds, Enabled ? ForeColor : Color.FromArgb(145, 154, 170),
+        TextRenderer.DrawText(g, Tag as string ?? Text, Font, bounds, Enabled ? ForeColor : Color.FromArgb(145, 154, 170),
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
     }
 }
 
 class Flyout : Form
 {
-    protected static readonly Color Ink = Color.FromArgb(240, 244, 251), Muted = Color.FromArgb(166, 181, 201),
-        Card = Color.FromArgb(38, 42, 51), Blue = Color.FromArgb(142, 207, 255), Dark = Color.FromArgb(23, 26, 33);
+    protected static readonly Color Ink = Color.FromArgb(239, 239, 241), Muted = Color.FromArgb(155, 157, 162),
+        Card = Color.FromArgb(35, 38, 42), Blue = Color.FromArgb(73, 220, 178), Dark = Color.FromArgb(24, 27, 31);
     protected Flyout(int width, int height)
     {
         FormBorderStyle = FormBorderStyle.None;
@@ -86,10 +86,10 @@ class Flyout : Form
             Cursor = Cursors.Hand,
             BackColor = primary ? Blue : Card,
             ForeColor = primary ? Dark : Ink,
-            Font = new Font("Segoe UI Semibold", 9.5f)
+            Font = new Font("Segoe UI Semibold", 9f)
         }, x, y, w, height, parent);
         b.FlatAppearance.BorderSize = 0;
-        b.FlatAppearance.MouseOverBackColor = primary ? Color.LightBlue : Color.FromArgb(56, 67, 84);
+        b.FlatAppearance.MouseOverBackColor = primary ? Color.Aquamarine : Color.FromArgb(56, 67, 84);
         b.Click += (_, _) => action();
         return b;
     }
@@ -113,7 +113,7 @@ sealed class Toast : Flyout
         var accent = error ? Color.Salmon : Color.FromArgb(112, 229, 178);
         LabelAt(error ? "!" : "✓", 16, 10, 30, 31, accent, 16, true);
         LabelAt(title, 49, 9, 277, 28, Ink, 11, true);
-        LabelAt(body, 49, 36, 279, error ? 66 : 30, Muted, 9.5f);
+        LabelAt(body, 49, 36, 279, error ? 66 : 30, Muted, 9f);
         foreach (Control c in Controls) c.Click += (_, _) => { Close(); click?.Invoke(); };
     }
 }
@@ -126,117 +126,198 @@ sealed class Dashboard : Flyout
     int page;
     Panel body = null!;
     bool pinned;
-    public Dashboard(TrayApp app) : base(446, 566)
+    public Dashboard(TrayApp app) : base(380, 348)
     {
         this.app = app;
         Text = "Screenshot Uploader";
+        Disposed += (_, _) => tips.Dispose();
+        Paint += (_, e) => { using var fill = new SolidBrush(Rail); e.Graphics.FillRectangle(fill, 0, 0, D(44), Height); };
         AllowDrop = true;
         DragEnter += (_, e) => e.Effect = e.Data?.GetDataPresent(DataFormats.FileDrop) == true ? DragDropEffects.Copy : DragDropEffects.None;
         DragDrop += (_, e) => { if (e.Data?.GetData(DataFormats.FileDrop) is string[] files) { Hide(); app.Import(files); } };
         Deactivate += (_, _) => { if (!pinned && !IsDisposed && Visible && Control.MouseButtons == MouseButtons.None) Hide(); };
     }
+    readonly ToolTip tips = new();
+    int offset;
+    bool selecting;
+    static readonly Color Rail = Color.FromArgb(15, 17, 20), Accent = Color.FromArgb(26, 52, 48);
+    Button Tool(string glyph, string name, int x, int y, int width, Action run, bool active = false, Control? parent = null)
+    {
+        var b = Btn(name, x, y, width, run, false, parent, 30);
+        b.Tag = glyph;
+        b.AccessibleName = name;
+        tips.SetToolTip(b, name);
+        b.Font = new Font("Segoe MDL2 Assets", 11);
+        b.BackColor = active ? Accent : (parent?.BackColor ?? Rail);
+        b.ForeColor = active ? Blue : Muted;
+        return b;
+    }
+    void ChangePage(int tab)
+    {
+        page = tab;
+        RefreshRows();
+        if (Visible && !Store.Demo) app.Place(this);
+    }
     public void RefreshRows()
     {
         if (IsDisposed) return;
         SuspendLayout();
+        tips.RemoveAll();
         Clear(this);
-        LabelAt("Screenshot Uploader", 18, 11, 245, 32, Ink, 14, true);
-        LabelAt("●  " + app.ActiveLabel, 19, 42, 280, 22, Icons.ColorOf(app.State), 9, true);
-        Btn(pinned ? T("Unpin", "Sblocca") : T("Pin", "Fissa"), 302, 16, 76, () => { pinned = !pinned; RefreshRows(); }, pinned);
-        Btn("×", 385, 16, 42, Close);
+        int height = page == 0 ? 348 : 454;
+        ClientSize = new Size(D(380), D(height));
+        BackColor = Dark;
         string[] tabs = [T("History", "Cronologia"), T("Statistics", "Statistiche"), T("Options", "Opzioni")];
+        string[] icons = ["\uE81C", "\uE9D2", "\uE713"];
         for (int i = 0; i < 3; i++)
         {
             int tab = i;
-            Btn(tabs[i], 18 + i * 139, 76, 132, () => { page = tab; RefreshRows(); }, page == i);
+            Tool(icons[i], tabs[i], 5, 8 + i * 38, 34, () => ChangePage(tab), page == i);
         }
-        body = Add(new Panel(), 18, 123, 410, 424);
+        Tool(pinned ? "\uE77A" : "\uE718", pinned ? T("Unpin", "Sblocca") : T("Pin", "Fissa"), 5, height - 75, 34, () => { pinned = !pinned; RefreshRows(); }, pinned);
+        Tool("\uE8BB", T("Close", "Chiudi"), 5, height - 38, 34, Close);
+        var title = LabelAt(page == 0 ? T("Screenshots", "Schermate") : tabs[page], 58, 8, 121, 26, Ink, 12, true);
+        title.BackColor = Dark;
+        var server = LabelAt(app.ActiveLabel, 180, 10, 110, 24, Muted, 8.5f, true);
+        server.BackColor = Dark;
+        server.Cursor = Cursors.Hand;
+        server.Click += (_, _) => { Hide(); app.ShowSettings(); };
+        var toggle = Btn(app.Paused ? L("Resume") : L("Pause"), 292, 9, 75, () => app.TogglePause(), false, null, 24);
+        toggle.BackColor = app.Paused ? Card : Accent;
+        toggle.ForeColor = app.Paused ? Muted : Blue;
+        body = Add(new Panel { BackColor = Dark }, 57, 42, 310, height - 52);
         if (page == 0) History(); else if (page == 1) Stats(); else Options();
         ResumeLayout(true);
     }
+    Panel Tile(int x, int y, int width, int height)
+    {
+        var card = Add(new Panel { BackColor = Card }, x, y, width, height, body);
+        using var shape = new System.Drawing.Drawing2D.GraphicsPath();
+        shape.AddRoundedRectangle(card.ClientRectangle, new Size(D(9), D(9)));
+        card.Region = new Region(shape);
+        return card;
+    }
     void History()
     {
-        Btn(app.BatchLabel, 0, 0, 128, () => { app.ToggleBatch(); Hide(); }, app.Collecting, body);
-        Btn(app.Annotating ? T("Cancel edit", "Disattiva") : app.Paused && Clip.HasImage ? T("Edit clipboard", "Annota appunti") : T("Annotate next", "Annota prossimo"), 134, 0, 153, () => { Hide(); app.ToggleEdit(); }, app.Annotating, body);
-        Btn(app.Paused ? L("Resume") : L("Pause"), 293, 0, 117, () => { app.Run("toggle"); Hide(); }, false, body);
-        if (app.Paused)
-            Btn(T("Upload clipboard", "Invia appunti"), 0, 43, 165, () => { Hide(); app.Run("upload"); }, true, body, 40);
-        var drop = Btn(app.Paused ? T("Drop or choose files", "Trascina o scegli file") : T("Drop images here or choose files", "Trascina qui le immagini o scegli file"), app.Paused ? 172 : 0, 43, app.Paused ? 238 : 410, () =>
+        var actions = Tile(0, 0, 310, 40);
+        var send = Btn(T("Upload", "Invia"), 5, 5, 72, () => { Hide(); app.Run("upload"); }, true, actions, 30);
+        tips.SetToolTip(send, T("Upload clipboard image", "Carica immagine dagli appunti"));
+        var collect = Btn(app.BatchLabel, 81, 5, 86, () => { app.ToggleBatch(); Hide(); }, false, actions, 30);
+        collect.ForeColor = app.Collecting ? Blue : Ink;
+        string label = app.Annotating ? T("Cancel", "Annulla") : T("Annotate", "Annota");
+        var edit = Btn(label, 167, 5, 96, () => { Hide(); app.ToggleEdit(); }, false, actions, 30);
+        edit.ForeColor = app.Annotating ? Blue : Ink;
+        tips.SetToolTip(edit, app.Paused && Clip.HasImage ? T("Edit clipboard", "Annota appunti") : T("Annotate next screenshot", "Annota il prossimo screenshot"));
+        Tool("\uE710", T("Drop or choose files", "Trascina o scegli file"), 268, 5, 36, () =>
         {
             Hide();
             using var dialog = new OpenFileDialog { Multiselect = true, Filter = "Images|*.png;*.jpg;*.jpeg;*.gif;*.bmp" };
             if (dialog.ShowDialog() == DialogResult.OK) app.Import(dialog.FileNames);
-        }, false, body, 40);
-        drop.ForeColor = Blue;
-        drop.FlatAppearance.BorderSize = 1; drop.FlatAppearance.BorderColor = Color.FromArgb(64, 92, 120);
-        var rows = Add(new Panel { AutoScroll = true }, 0, 94, 410, 280, body);
+        }, false, actions);
+        LabelAt(T("RECENT", "RECENTI"), 3, 49, 133, 22, Muted, 8, true, body);
+        var pick = Btn(selecting ? T("Cancel", "Annulla") : T("Select", "Seleziona"), 225, 46, 85, () => { selecting = !selecting; selected.Clear(); RefreshRows(); }, false, body, 25);
+        pick.BackColor = Dark; pick.ForeColor = Blue;
+        var rows = Tile(0, 76, 310, 176);
         selected.RemoveWhere(path => Store.History.All(x => x.Remote != path));
+        offset = Math.Clamp(offset, 0, Math.Max(0, (Store.History.Count - 1) / 4 * 4));
         int y = 0;
-        foreach (var item in Store.History)
+        foreach (var item in Store.History.Skip(offset).Take(4))
         {
-            var row = Add(new Panel { BackColor = Card }, 0, y, 388, 82, rows);
-            var chk = Add(new CheckBox { Checked = selected.Contains(item.Remote), AccessibleName = item.Remote }, 9, 25, 20, 32, row);
-            chk.CheckedChanged += (_, _) => { if (chk.Checked) selected.Add(item.Remote); else selected.Remove(item.Remote); };
-            var pic = Add(new PictureBox { SizeMode = PictureBoxSizeMode.Zoom, BackColor = Dark }, 34, 9, 92, 64, row);
+            var row = Add(new Panel { BackColor = Card }, 0, y, 310, 43, rows);
             var original = Pictures.FileFor(item.Remote);
-            try
+            var preview = Pictures.FileFor(item.Remote, true);
+            bool cached = !Store.Demo && File.Exists(original);
+            var pic = Add(new PictureBox { SizeMode = PictureBoxSizeMode.Zoom }, 10, 6, 43, 31, row);
+            if (!Store.Demo && File.Exists(preview))
             {
-                var preview = Pictures.FileFor(item.Remote, true);
-                if (!Store.Demo && File.Exists(preview))
+                try
                 {
                     pic.Image = Pictures.Decode(File.ReadAllBytes(preview));
                     pic.Disposed += (_, _) => pic.Image?.Dispose();
                 }
-                else
+                catch (Exception e) { Log.Warn(e.Message); }
+            }
+            if (pic.Image == null)
+            {
+                pic.Font = new Font("Segoe MDL2 Assets", 12);
+                pic.Paint += (_, e) => TextRenderer.DrawText(e.Graphics, "\uEB9F", pic.Font, pic.ClientRectangle, Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
+            var date = item.Date.Date == DateTime.Today ? T("Today", "Oggi") : item.Date.Date == DateTime.Today.AddDays(-1) ? T("Yesterday", "Ieri") : item.Date.ToString("dd MMM");
+            var stamp = LabelAt($"{item.Date:HH:mm:ss}", 65, 6, 78, 31, Ink, 9.5f, true, row);
+            var host = LabelAt(item.Server == app.ActiveLabel ? date : item.Server, 146, 6, 83, 31, Muted, 8.5f, false, row);
+            void Choose()
+            {
+                if (!selecting) { CopyPaths([item]); return; }
+                if (!selected.Add(item.Remote)) selected.Remove(item.Remote);
+                RefreshRows();
+            }
+            foreach (Control c in new Control[] { row, stamp, host, pic })
+            {
+                c.Cursor = Cursors.Hand;
+                tips.SetToolTip(c, item.Remote);
+                if (c != pic || !cached || selecting) c.Click += (_, _) => Choose();
+            }
+            if (selecting) Tool(selected.Contains(item.Remote) ? "\uE73D" : "\uE739", T("Select", "Seleziona"), 266, 6, 34, Choose, selected.Contains(item.Remote), row);
+            else
+            {
+                Tool("\uE8C8", T("Copy path", "Copia percorso"), 266, 6, 34, Choose, false, row);
+                if (cached)
                 {
-                    pic.Paint += (_, e) => TextRenderer.DrawText(e.Graphics, "PNG", Font, pic.ClientRectangle, Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                    Tool("\uEB9F", T("Copy image", "Copia immagine"), 230, 6, 34, () =>
+                    {
+                        try { if (app.Copy("", File.ReadAllBytes(original))) Hide(); }
+                        catch (Exception e) { app.Notify(L("Error"), e.Message, true); }
+                    }, false, row);
+                    pic.Click += (_, _) => Preview(item, original);
                 }
             }
-            catch (Exception e) { Log.Warn(e.Message); }
-            LabelAt($"{item.Date:dd/MM  HH:mm}    ·    {item.Server}", 137, 4, 243, 29, Ink, 9.5f, true, row);
-            Btn(T("Path", "Percorso"), 137, 38, 104, () => CopyPaths([item]), false, row);
-            var image = Btn(T("Image", "Immagine"), 248, 38, 130, () =>
-            {
-                try { if (app.Copy("", File.ReadAllBytes(original))) Hide(); }
-                catch (Exception e) { app.Notify(L("Error"), e.Message, true); }
-            }, false, row);
-            image.Enabled = !Store.Demo && File.Exists(original);
-            pic.Cursor = Cursors.Hand;
-            pic.Click += (_, _) =>
-            {
-                if (!image.Enabled) return;
-                try
-                {
-                    using var b = Pictures.Decode(File.ReadAllBytes(original));
-                    using var viewer = new Form
-                    {
-                        Text = item.Remote,
-                        StartPosition = FormStartPosition.CenterScreen,
-                        BackColor = Dark,
-                        Size = new Size(Math.Min(1200, b.Width + 36), Math.Min(800, b.Height + 62)),
-                        TopMost = true
-                    };
-                    viewer.Controls.Add(new PictureBox { Dock = DockStyle.Fill, Image = b, SizeMode = PictureBoxSizeMode.Zoom });
-                    viewer.ShowDialog(this);
-                }
-                catch (Exception e) { app.Notify(L("Error"), e.Message, true); }
-            };
-            y += 89;
+            y += 44;
+            if (y < 176) Add(new Panel { BackColor = Color.FromArgb(53, 56, 60) }, 62, y - 1, 238, 1, rows);
         }
-        if (y == 0) LabelAt(T("No uploads yet", "Nessun caricamento"), 10, 80, 360, 40, Muted, 11, false, rows);
-        Btn(T("Copy selection", "Copia selezione"), 0, 389, 162, () => CopyPaths(Store.History.Where(x => selected.Contains(x.Remote))), true, body);
-        LabelAt(T("Latest", "Ultimi"), 180, 389, 57, 34, Muted, 9, false, body);
-        for (int i = 0; i < 3; i++)
+        if (y == 0) LabelAt(T("Drop images here", "Trascina qui le immagini"), 20, 60, 270, 45, Muted, 10, false, rows);
+        if (selecting)
         {
-            int count = new[] { 2, 3, 5 }[i];
-            Btn(count.ToString(), 240 + i * 58, 389, 54, () => CopyPaths(Store.History.Take(count)), false, body).Enabled = Store.History.Count >= count;
+            Btn(T($"Copy selected ({selected.Count})", $"Copia selezione ({selected.Count})"), 0, 261, 175, () => CopyPaths(Store.History.Where(x => selected.Contains(x.Remote))), true, body, 28).Enabled = selected.Count > 0;
         }
+        else
+        {
+            LabelAt(T("Copy last", "Copia ultimi"), 3, 260, 80, 30, Muted, 9, false, body);
+            int i = 0;
+            foreach (int n in new[] { 2, 3, 5 })
+            {
+                if (Store.History.Count >= n) Btn(n.ToString(), 84 + i++ * 33, 262, 29, () => CopyPaths(Store.History.Take(n)), false, body, 25);
+            }
+        }
+        if (Store.History.Count > 4)
+        {
+            if (offset > 0) Tool("\uE76B", T("Newer", "Più recenti"), 214, 260, 29, () => { offset -= 4; RefreshRows(); }, false, body);
+            LabelAt($"{offset / 4 + 1} / {(Store.History.Count + 3) / 4}", 249, 260, 34, 30, Muted, 8, false, body);
+            if (offset + 4 < Store.History.Count) Tool("\uE76C", T("Older", "Precedenti"), 281, 260, 29, () => { offset += 4; RefreshRows(); }, false, body);
+        }
+    }
+    void Preview(Upload item, string original)
+    {
+        try
+        {
+            using var b = Pictures.Decode(File.ReadAllBytes(original));
+            using var viewer = new Form
+            {
+                Text = item.Remote,
+                StartPosition = FormStartPosition.CenterScreen,
+                BackColor = Dark,
+                Size = new Size(Math.Min(1200, b.Width + 36), Math.Min(800, b.Height + 62)),
+                TopMost = true
+            };
+            viewer.Controls.Add(new PictureBox { Dock = DockStyle.Fill, Image = b, SizeMode = PictureBoxSizeMode.Zoom });
+            viewer.ShowDialog(this);
+        }
+        catch (Exception e) { app.Notify(L("Error"), e.Message, true); }
     }
     void CopyPaths(IEnumerable<Upload> items)
     {
         var text = string.Join("\r\n", items.Reverse().Select(x => x.Remote));
         if (text.Length == 0) { app.Notify(L("Error"), T("Select images first", "Seleziona le immagini"), true); return; }
-        if (app.Copy(text)) { selected.Clear(); Hide(); }
+        if (app.Copy(text)) { selected.Clear(); selecting = false; Hide(); }
     }
     void Stats()
     {
@@ -247,39 +328,39 @@ sealed class Dashboard : Flyout
             var date = DateTime.Today.AddDays(i - 13);
             var count = f.Trend.Find(d => d.Date == date)?.Count ?? 0;
             int h = Math.Max(2, 106 * count / max);
-            Add(new Panel { BackColor = count > 0 ? Blue : Card }, i * 29 + 4, 170 - h, 20, h, body);
-            LabelAt(count.ToString(), i * 29 + 5, 147 - h, 28, 21, Ink, 8, true, body);
-            LabelAt(date.ToString("dd"), i * 29 + 5, 174, 28, 22, Muted, 8, false, body);
+            Add(new Panel { BackColor = count > 0 ? Blue : Card }, i * 22 + 4, 170 - h, 15, h, body);
+            LabelAt(count.ToString(), i * 22 + 5, 147 - h, 28, 21, Ink, 8, true, body);
+            LabelAt(date.ToString("dd"), i * 22 + 5, 174, 28, 22, Muted, 8, false, body);
         }
         var stats = new[]{(T("Uploads","Caricamenti"),$"{f.Count:N0}"),(T("Transferred","Trasferiti"),Features.Size(f.Bytes)),
             (T("Avg. transfer","Tempo medio"),$"{f.Millis/Math.Max(1,f.Count)} ms"),(T("Saved","Risparmiati"),Features.Size(f.Saved)),
             (T("Failures","Errori"),f.Errors.ToString()),(T("Today","Oggi"),(f.Trend.Find(d=>d.Date==DateTime.Today)?.Count??0).ToString())};
         for (int i = 0; i < stats.Length; i++)
         {
-            int x = i % 2 * 207, y = 208 + i / 2 * 72;
-            var tile = Add(new Panel { BackColor = Card }, x, y, 201, 66, body);
-            LabelAt(stats[i].Item1, 12, 4, 179, 22, Muted, 9, false, tile);
-            LabelAt(stats[i].Item2, 12, 25, 182, 34, Ink, 14, true, tile);
+            int x = i % 2 * 158, y = 208 + i / 2 * 65;
+            var tile = Tile(x, y, 151, 59);
+            LabelAt(stats[i].Item1, 12, 4, 136, 22, Muted, 9, false, tile);
+            LabelAt(stats[i].Item2, 12, 25, 136, 29, Ink, 14, true, tile);
         }
     }
     void Options()
     {
         void Toggle(string name, int y, bool value, Action<bool> apply)
         {
-            var c = Add(new CheckBox { Text = name, Checked = value }, 3, y, 404, 28, body);
+            var c = Add(new CheckBox { Text = name, Checked = value }, 3, y, 304, 28, body);
             c.CheckedChanged += (_, _) => { apply(c.Checked); f.Save(); };
         }
         Toggle(T("Copy both path and image", "Copia sia percorso sia immagine"), 0, f.Dual, v => f.Dual = v);
         Toggle(T("Keep SSH open for 3 minutes", "Mantieni SSH aperto per 3 minuti"), 30, f.Warm, v => f.Warm = v);
         Toggle(T("Local history cache · 100 MB", "Cache immagini locale · 100 MB"), 60, f.Cache, v => { f.Cache = v; Pictures.Prune(); });
         Toggle(T("Check GitHub daily", "Controlla GitHub ogni giorno"), 90, f.Updates, v => f.Updates = v);
-        LabelAt(T("Upload quality", "Qualità di invio"), 0, 129, 160, 32, Muted, 10, false, body);
-        var modes = Add(new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList }, 162, 130, 248, 32, body);
-        modes.Items.AddRange([T("Original", "Originale"), T("Smart · lossless", "Smart · senza perdita"), "AI · max 2560 px"]);
+        LabelAt(T("Upload quality", "Qualità di invio"), 0, 129, 135, 32, Muted, 10, false, body);
+        var modes = Add(new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList }, 135, 130, 175, 32, body);
+        modes.Items.AddRange([T("Original", "Originale"), T("Smart · lossless", "Smart · lossless"), "AI · max 2560 px"]);
         modes.SelectedIndex = f.Mode;
         modes.SelectedIndexChanged += (_, _) => { f.Mode = modes.SelectedIndex; f.Save(); };
-        LabelAt(T("Auto cleanup", "Pulizia remota"), 0, 169, 160, 32, Muted, 10, false, body);
-        var days = Add(new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList }, 162, 170, 248, 32, body);
+        LabelAt(T("Auto cleanup", "Pulizia remota"), 0, 169, 135, 32, Muted, 10, false, body);
+        var days = Add(new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList }, 135, 170, 175, 32, body);
         days.Items.AddRange([T("Off", "Disattivata"), T("24 hours", "24 ore"), T("7 days", "7 giorni"), T("30 days", "30 giorni")]);
         int[] values = [0, 1, 7, 30];
         days.SelectedIndex = Store.ActiveServer is Server active && f.CleanupTarget == Features.Key(active) ? Array.IndexOf(values, f.Days) : 0;
@@ -302,13 +383,13 @@ sealed class Dashboard : Flyout
             f.CleanupTarget = d > 0 ? Features.Key(Store.ActiveServer!) : null;
             f.Days = d; f.Save(); app.Clean();
         };
-        Btn(T("Servers & shortcuts", "Server e scorciatoie"), 0, 215, 200, () => { Hide(); app.ShowSettings(); }, true, body);
-        Btn(T("Clipboard upload", "Invia appunti"), 210, 215, 200, () => { Hide(); app.Run("upload"); }, false, body);
-        Btn(T("Explorer · Send to", "Esplora file · Invia a"), 0, 258, 200, () => SendTo.Toggle(this), false, body);
-        Btn(app.Available ?? T("Check updates", "Controlla aggiornamenti"), 210, 258, 200, () => { if (app.Available != null) app.Releases(); else app.CheckUpdates(true); }, false, body);
-        Btn(L("Open log"), 0, 301, 200, () => { Hide(); app.OpenLog(); }, false, body);
-        Btn(L("Quit"), 210, 301, 200, () => app.Run("quit"), false, body);
-        if (app.Available != null) Btn(T("Open release", "Apri release") + " " + app.Available, 0, 343, 410, app.Releases, true, body);
-        LabelAt("Screenshot Uploader  ·  " + TrayApp.Version, 0, 376, 400, 32, Muted, 9, false, body);
+        Btn(T("Servers & shortcuts", "Server e tasti"), 0, 215, 151, () => { Hide(); app.ShowSettings(); }, true, body);
+        Btn(T("Clipboard upload", "Invia appunti"), 159, 215, 151, () => { Hide(); app.Run("upload"); }, false, body);
+        Btn(T("Explorer · Send to", "Invia a…"), 0, 258, 151, () => SendTo.Toggle(this), false, body);
+        Btn(app.Available ?? T("Check updates", "Aggiornamenti"), 159, 258, 151, () => { if (app.Available != null) app.Releases(); else app.CheckUpdates(true); }, false, body);
+        Btn(L("Open log"), 0, 301, 151, () => { Hide(); app.OpenLog(); }, false, body);
+        Btn(L("Quit"), 159, 301, 151, () => app.Run("quit"), false, body);
+        if (app.Available != null) Btn(T("Open release", "Apri release") + " " + app.Available, 0, 343, 310, app.Releases, true, body);
+        LabelAt("Screenshot Uploader  ·  " + TrayApp.Version, 0, 371, 310, 32, Muted, 9, false, body);
     }
 }
