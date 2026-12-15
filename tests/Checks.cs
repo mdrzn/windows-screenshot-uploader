@@ -26,6 +26,7 @@ static class Checks
             return CheckSsh(server).GetAwaiter().GetResult();
         }
         Store.Demo = true;
+        PaletteTheme.Light = args.Contains("--light");
         if (args.Contains("--isolated"))
         {
             var station = CreateWindowStation("suu" + Guid.NewGuid().ToString("N"), 0, 0xF037F, IntPtr.Zero);
@@ -113,8 +114,7 @@ static class Checks
         panel.Update();
         foreach (var tab in Italian ? new[] { "Cronologia", "Statistiche", "Opzioni" } : new[] { "History", "Statistics", "Options" })
         {
-            var button = panel.Controls.OfType<Button>().Single(b => b.Text == tab);
-            typeof(Button).GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(button, [EventArgs.Empty]);
+            SendKey(panel, Keys.Control | (tab switch { "Cronologia" or "History" => Keys.D1, "Statistics" or "Statistiche" => Keys.D2, _ => Keys.Oemcomma }));
             if (tab is "History" or "Cronologia") CheckRowPreview(panel);
             using var bmp = new Bitmap(panel.Width, panel.Height);
             panel.DrawToBitmap(bmp, panel.ClientRectangle);
@@ -166,14 +166,32 @@ static class Checks
     static void TrayInteraction(Dashboard panel, TrayApp app)
     {
         SendKey(panel, Keys.Control | Keys.D1);
-        SendKey(panel, Keys.Down);
+        var search = panel.Controls.OfType<TextBox>().Single();
+        search.Text = "stats";
+        Check(panel.Controls.Find("ServerList", true).Length == 0, "search keeps the panel open");
+        SendKey(panel, Keys.Enter);
+        Check(panel.Controls.OfType<Label>().Any(l => l.Text is "Statistics" or "Statistiche"), "stats command");
+        SendKey(panel, Keys.Escape);
+        search = panel.Controls.OfType<TextBox>().Single();
+        Store.History.Add(new Upload("/hiddenfile.png", "Staging", DateTime.Now));
+        search.Text = "hiddenfile";
+        Check(Descendants(panel).Any(x => x.Text is "No results" or "Nessun risultato"), "hide other server history");
+        Store.History.RemoveAt(Store.History.Count - 1);
+        search.Text = "copy 7";
+        Check(Descendants(panel).Any(x => x.Text is "Copy last 7 paths" or "Copia ultimi 7 percorsi"), "copy N command");
+        search.Text = "copy 9";
+        Check(Descendants(panel).Any(x => x.Text is "No results" or "Nessun risultato"), "unavailable count refused");
+        SendKey(panel, Keys.Escape);
+        Check(search.Text == "", "escape clears query");
         SendKey(panel, Keys.Down);
         Check((int)typeof(Dashboard).GetField("cursor", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(panel)! == 1, "keyboard history navigation");
-        SendKey(panel, Keys.Control | Keys.A);
-        SendKey(panel, Keys.D2);
         SendKey(panel, Keys.PageDown);
-        Check((int)typeof(Dashboard).GetField("offset", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(panel)! == 3, "scroll stops at last full viewport");
+        Check((int)typeof(Dashboard).GetField("offset", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(panel)! > 0, "scroll to actions");
+        SendKey(panel, Keys.Control | Keys.A);
+        Check(Descendants(panel).Any(x => x.Text.StartsWith("Copy selected (") || x.Text.StartsWith("Copia selezione (")), "select all returns to copy header");
+        Check((int)typeof(Dashboard).GetField("offset", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(panel)! == 0, "selection visible after scrolling");
         SendKey(panel, Keys.Escape);
+        static IEnumerable<Control> Descendants(Control c) => c.Controls.Cast<Control>().SelectMany(k => Descendants(k).Prepend(k));
         SendKey(panel, Keys.F1);
         Check(panel.Controls.OfType<Label>().Any(l => l.Text is "Shortcuts" or "Scorciatoie"), "shortcut help");
         SendKey(panel, Keys.Escape);
@@ -234,7 +252,7 @@ static class Checks
         var popup = panel.OwnedForms.OfType<PeekWindow>().Single();
         Check(popup.Loaded && panel.Visible, "only last thumbnail opens after rapid crossings");
         using var bmp = new Bitmap(panel.Width + popup.Width + 10, Math.Max(panel.Height, popup.Height));
-        using (var g = Graphics.FromImage(bmp)) g.Clear(Color.FromArgb(43, 50, 62));
+        using (var g = Graphics.FromImage(bmp)) g.Clear(PaletteTheme.Light ? Color.FromArgb(224, 230, 246) : Color.FromArgb(43, 50, 62));
         popup.DrawToBitmap(bmp, new Rectangle(0, (bmp.Height - popup.Height) / 2, popup.Width, popup.Height));
         panel.DrawToBitmap(bmp, new Rectangle(bmp.Width - panel.Width, 0, panel.Width, panel.Height));
         // DrawToBitmap does not include the mouse pointer.
@@ -248,7 +266,7 @@ static class Checks
             g.FillPolygon(Brushes.White, pointer);
             g.DrawPolygon(Pens.Black, pointer);
         }
-        bmp.Save("preview.png", System.Drawing.Imaging.ImageFormat.Png);
+        bmp.Save(PaletteTheme.Light ? "preview-light.png" : "preview.png", System.Drawing.Imaging.ImageFormat.Png);
         popup.Magnify(true, new PointF(.38f, .69f));
         using var zoom = new Bitmap(popup.Width, popup.Height);
         popup.DrawToBitmap(zoom, popup.ClientRectangle);
@@ -455,11 +473,11 @@ static class Checks
             foreach (var area in new[] { new Rectangle(-1920, 48, 1920, 1032), new Rectangle(0, 0, 1366, 720), new Rectangle(0, 60, 3840, 2100) })
                 foreach (int side in new[] { 0, 1 })
                 {
-                    int width = 338 * dpi / 96;
-                    var bounds = new Rectangle(side == 0 ? area.Left : area.Right - width, area.Top, width, Math.Min(376 * dpi / 96, area.Height));
+                    int width = 368 * dpi / 96;
+                    var bounds = new Rectangle(side == 0 ? area.Left : area.Right - width, area.Top, width, Math.Min(488 * dpi / 96, area.Height));
                     var space = PeekWindow.Space(area, bounds, dpi);
                     var expected = PeekWindow.Fit(new Size(7680, 4320), space, 1);
-                    var size = expected + new Size(12 * dpi / 96, 36 * dpi / 96);
+                    var size = expected + new Size(20 * dpi / 96, 44 * dpi / 96);
                     var box = PeekWindow.Position(area, bounds, bounds, size, dpi);
                     if (!area.Contains(box) || box.IntersectsWith(bounds)) throw new Exception("preview outside working area");
                 }

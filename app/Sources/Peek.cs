@@ -129,7 +129,7 @@ sealed class PeekWindow : Form
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
         DoubleBuffered = true;
-        BackColor = Color.FromArgb(22, 24, 28);
+        BackColor = PaletteTheme.Background;
         Font = new Font("Segoe UI", 8.5f);
         AutoScaleMode = AutoScaleMode.None;
     }
@@ -168,7 +168,7 @@ sealed class PeekWindow : Form
 
     public void Present(Form owner, Image image, Rectangle area, Rectangle panel, Rectangle pivot, Size max, int dpi, Size? pixels)
     {
-        pad = Px(6, dpi);
+        pad = Px(10, dpi);
         foot = Px(24, dpi);
         var target = Fit(image.Size, max, pixels == null ? 8 : 2);
         picture = image;
@@ -180,6 +180,7 @@ sealed class PeekWindow : Form
         else caption = T("Preview", "Anteprima");
         var size = new Size(Math.Max(Math.Min(Px(145, dpi), max.Width), target.Width) + 2 * pad, target.Height + 2 * pad + foot);
         Bounds = Position(area, panel, pivot, size, dpi);
+        Motion.Round(this, Px(12, dpi));
         if (!Visible) { Owner = owner; Show(); }
         Invalidate();
     }
@@ -201,8 +202,8 @@ sealed class PeekWindow : Form
         string label = caption;
         if (owned != null && Width > 240 * DeviceDpi / 96) label += magnified ? "   ·   3×" : "   ·   Shift + " + T("move to zoom", "muovi per ingrandire");
         TextRenderer.DrawText(g, label, Font, new Rectangle(pad, Height - foot - pad, Width - 2 * pad, foot + pad),
-            Color.Silver, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-        using var border = new Pen(Color.FromArgb(73, 78, 87));
+            PaletteTheme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        using var border = new Pen(PaletteTheme.Line);
         g.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
     }
     protected override void Dispose(bool disposing)

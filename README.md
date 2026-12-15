@@ -4,13 +4,16 @@ Take a screenshot on Windows, get a path you can paste straight into a remote Cl
 
 ![Platform](https://img.shields.io/badge/platform-Windows_10%2F11-blue.svg)
 ![License](https://img.shields.io/badge/license-GPLv3-blue.svg)
-![Version](https://img.shields.io/badge/version-2.3.0-orange.svg)
+![Version](https://img.shields.io/badge/version-2.4.0-orange.svg)
 
 > 🍎 **On a Mac?** The Mac equivalent is at [**mdrzn/macos-screenshot-uploader**](https://github.com/mdrzn/macos-screenshot-uploader).
 
-**Hover over a thumbnail in the tray panel on the right** to preview the screenshot on the left. Here, the screenshot shows a Git session in Windows Terminal.
+Open the tray and type `copy 7` to copy the last seven paths, one per line. Hover over a thumbnail for a larger preview. The terminal on the left shows the contents of the first screenshot.
 
-![Windows Terminal screenshot on the left and Screenshot Uploader history on the right](docs/preview.png)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/preview-light.png">
+  <img src="docs/preview.png" alt="A thumbnail in the Windows tray panel opens a larger preview of a Git session on the left">
+</picture>
 
 ## 🤔 Why
 
@@ -31,16 +34,16 @@ Choose the server where your agent runs and take a screenshot. Once the upload f
 What caused the build to fail in /tmp/screenshots/build-error.png?
 ```
 
-The agent needs permission to read the file on that server. To share a sequence, use **Collect** to arrange your screenshots and copy their paths together.
+The agent needs permission to read the file on that server. To share a sequence, use **Start collection** to arrange your screenshots and copy their paths together.
 
 ## ✨ Features
 
 - ⚡ **Instant** — Windows tells the app the moment the clipboard changes (no polling, ~0% CPU when idle), and every new image counts: two full-screen screenshots in a row are both uploaded.
 - 🖥️ **Multiple servers** — add, edit and **test** SSH connections in Settings, switch from the tray menu.
 - 🔒 **Your SSH setup, as is** — uploads go through the OpenSSH client built into Windows, so every key type (ed25519, RSA, ECDSA…), `~/.ssh/config` and `ssh-agent` just work. No passwords asked for or stored. The remote folder is created if it's missing.
-- 🕘 **Recent uploads** — hover a thumbnail for a larger preview. Click a row to copy the path.
+- 🕘 **Recent** — hover a thumbnail for a larger preview. Click a row to copy the path.
 - ⌨️ **Shortcut** — <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>U</kbd> uploads the image in the clipboard by hand (works while paused too); choose another one or turn it off in Settings.
-- ⏸️ **Pause / Resume** — turn **Auto upload** off. The switch remembers your choice after a restart.
+- ⏸️ **Pause / Resume** — turn **Automatic** off. The switch remembers your choice after a restart.
 - 🔔 **Compact tray notifications** — for every upload, including failures, so nothing fails silently.
 - 📦 **One file** — a single `.exe` with .NET included: no Python, no installer, no console window. English and Italian (follows the Windows language).
 
@@ -68,22 +71,40 @@ powershell -ExecutionPolicy Bypass -File app\build.ps1   # -> dist\ScreenshotUpl
 
 1. Open **Options → Settings** from the tray icon, add a server and click **Test**.
 2. Take a screenshot — it's uploaded right away and the clipboard offers both the remote path and image.
-3. Paste the path into Claude Code.
+3. Paste the path into Codex or Claude Code.
 
 | To… | Do |
 |:--|:--|
-| Upload the image in the clipboard by hand | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>U</kbd>, or *Upload* in the panel |
-| Re-copy a path | Click it under *Recent uploads* |
-| Switch server | Click the destination at the top and select a server |
-| Stop uploading for a while | Turn off *Auto upload* (the icon turns gray) |
+| Upload the image in the clipboard by hand | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>U</kbd>, or *Upload from clipboard* in the panel |
+| Re-copy a path | Click it under *Recent* |
+| Switch server | Click the destination at the bottom left and select a server |
+| Stop uploading for a while | Turn off *Automatic* (the icon turns gray) |
 | Start with Windows | *Start with Windows* in Settings |
 | Script it | `ScreenshotUploader.exe --upload`, `--pause`, `--resume`, `--toggle`, `--server <name>`, `--settings`, `--menu`, `--collect`, `--annotate`, `--quit` (sent to the running app) |
 
-Only **new** images are uploaded: whatever is already in the clipboard when the app starts, or what you copy while it's paused, is left alone. Text, files copied in Explorer and the path the app writes itself are ignored. If you copy something else while an upload is running, the clipboard isn't touched: the path is still under *Recent uploads*.
+Only **new** images are uploaded: whatever is already in the clipboard when the app starts, or what you copy while it's paused, is left alone. Text, files copied in Explorer and the path the app writes itself are ignored. If you copy something else while an upload is running, the clipboard isn't touched: the path is still under *Recent*.
 
-### Panel shortcuts
+### Search and shortcuts
 
-Press **F1** to see available shortcuts. With the panel focused, use **Ctrl+1 / 2 / 3** for history, statistics and options, **Ctrl+S** for servers, **Ctrl+P** for pause, **Ctrl+L** for the log, **Ctrl+V** to upload the clipboard, **Ctrl+O** to pick files, **Ctrl+G** for a collection and **Ctrl+E** to annotate. In history, **1–4** copy the corresponding visible path, the wheel scrolls one row and **PgUp/PgDn** scroll four. Use **↑ / ↓** to navigate, **Space** to preview a local image and **Enter** to copy the highlighted path or a selection. Use **Ctrl+click** to select rows or **Ctrl+A** to select all recent uploads. Hover a timestamp for its path, server and exact time. Hover the destination for its connection details.
+Either mouse button opens the same tray panel. Start typing to filter by filename, remote path, time or action. The first five uploads for the active server appear above the actions. Scroll for earlier matches. History stores the latest 15 uploads across all servers.
+
+Try `stats`, `collect`, `annotate`, `pause` or `settings` and press **Enter**. Use `copy N` or `copia N` to copy exactly N paths from the active server in capture order. If there are fewer than N, the command is unavailable.
+
+| Task | Shortcut |
+|:--|:--|
+| Focus search or paste a query | Ctrl+F or Ctrl+V |
+| Navigate or jump through results | ↑ / ↓ or PgUp / PgDn |
+| Copy a path or run the highlighted action | Enter |
+| Preview a local image with the search field empty | Space |
+| Select several uploads, then copy | Ctrl+click, then Enter on a file |
+| Select all uploads for this server with the search field empty | Ctrl+A |
+| Copy the last three paths | Ctrl+3 |
+| Open history, statistics or options | Ctrl+1, Ctrl+2 or Ctrl+, |
+| Switch servers, toggle automatic upload or open the log | Ctrl+S, Ctrl+P or Ctrl+L |
+| Choose files, start or finish a collection, or annotate | Ctrl+O, Ctrl+G or Ctrl+E |
+| Show shortcuts or go back | F1 or Esc |
+
+Hover a screenshot title for its path, exact time and available image details. Hover the destination for connection details. The panel and thumbnail preview follow the Windows app theme.
 
 ### Preview and annotate
 
@@ -114,7 +135,7 @@ The toolbar adapts to your selection. Use **Aa** to toggle the text background a
 
 ![Three screenshots in the collection strip](docs/collection.png)
 
-Choose **Collect** or press **Ctrl+G**. Each screenshot uploads immediately and adds a path to the clipboard. Starting a collection while paused temporarily enables capture. Reopen the tray or pin the panel to review the group.
+Choose **Start collection** or press **Ctrl+G**. Each screenshot uploads immediately and adds a path to the clipboard. Starting a collection while paused temporarily enables capture. Reopen the tray or pin the panel to review the group.
 
 - Drag thumbnails to reorder them. Right-click for **Move left** or **Move right**. Scroll to browse larger groups.
 - The pencil opens a local image for annotation. Confirming uploads a new copy and replaces that entry in the list. The original remains on the server.
@@ -129,9 +150,9 @@ Quick uploads to the same server share a notification. Hover to keep it visible.
 
 ### Workflow
 
-Left-click or right-click the tray icon for **History**, **Statistics** and **Options**. Pin the panel to keep it open while dragging files from Explorer, or click **+** to choose PNG, JPEG, BMP or GIF files. GIF imports use the first frame. Use **Explorer · Send to** to install or remove the shortcut for the current Windows user.
+Left-click or right-click the tray icon for **History**, **Statistics** and **Options**. Pin the panel to keep it open while dragging files from Explorer, or choose **Upload files** to pick PNG, JPEG, BMP or GIF files. GIF imports use the first frame. Use **Explorer · Send to** to install or remove the shortcut for the current Windows user.
 
-- **Dual clipboard** publishes Unicode text, PNG and a Windows bitmap. The receiving app chooses the format. Hover a history row and use the copy or image icon to force one format. Click a thumbnail to preview. Collection mode writes text only.
+- **Dual clipboard** publishes Unicode text, PNG and a Windows bitmap. The receiving app chooses the format. Hover a history row and use **Copy** or the image icon to force one format. Click a thumbnail to preview. Collection mode writes text only.
 - **Original** keeps the original clipboard PNG. **Smart** tries a smaller PNG with matching pixels on images up to 12 MP and 12 MB. **AI** limits the longest side to 2560 pixels. History keeps the full-size version, including any annotations.
 - **Local data** includes counters, recent paths and upload receipts in the app data directory. The optional local image cache holds up to 15 images within 100 MB plus thumbnails. Turning the cache off clears those pictures. Older entries without local images still offer path copying.
 - **Remote cleanup** is off by default. Choose 1, 7 or 30 days and review the prompt to enable it for one configured destination. While that destination is active, the app checks up to 20 expired receipts each hour. It verifies the physical directory, generated name, regular file type and SHA-256 digest before deleting each file. Only the latest 5,000 receipts from this installation are tracked. Files from older versions are excluded.

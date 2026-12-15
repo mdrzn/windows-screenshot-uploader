@@ -14,6 +14,8 @@ Push-Location $root
 try {
 if ($Benchmark) { & $Dotnet $dll --benchmark } else { & $Dotnet $dll }
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
+& $Dotnet $dll --english --light
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
 & $Dotnet $dll --english
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 if ($Benchmark) { & $Dotnet $dll --isolated --benchmark } else { & $Dotnet $dll --isolated }

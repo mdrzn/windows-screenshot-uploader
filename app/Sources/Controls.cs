@@ -23,12 +23,12 @@ sealed class ToggleSwitch : CheckBox
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using var shape = new GraphicsPath();
         shape.AddRoundedRectangle(bounds, new Size(h / 2, h / 2));
-        Color color = Checked ? Color.FromArgb(121, 196, 255) : Color.FromArgb(79, 83, 91);
+        Color color = Checked ? Color.FromArgb(123, 80, 233) : PaletteTheme.Light ? Color.FromArgb(165, 165, 175) : Color.FromArgb(79, 83, 91);
         if (!Enabled) color = Color.FromArgb(56, 58, 65);
         using var fill = new SolidBrush(color);
         g.FillPath(fill, shape);
         int inset = Math.Max(2, (int)Math.Round(3 * dpi));
-        g.FillEllipse(Checked ? Brushes.Black : Brushes.WhiteSmoke, bounds.Left + inset + (int)((track - h) * position), bounds.Top + inset, h - 2 * inset, h - 2 * inset);
+        g.FillEllipse(Brushes.White, bounds.Left + inset + (int)((track - h) * position), bounds.Top + inset, h - 2 * inset, h - 2 * inset);
         TextRenderer.DrawText(g, Text, Font, new Rectangle(0, 0, bounds.Left - 3, Height),
             Enabled ? ForeColor : SystemColors.GrayText, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g, ClientRectangle, ForeColor, BackColor);
@@ -81,8 +81,8 @@ sealed class ChoiceBox : ComboBox
         DropDownStyle = ComboBoxStyle.DropDownList;
         FlatStyle = FlatStyle.Flat;
         DrawMode = DrawMode.OwnerDrawFixed;
-        BackColor = Color.FromArgb(47, 50, 57);
-        ForeColor = Color.WhiteSmoke;
+        BackColor = PaletteTheme.Surface;
+        ForeColor = PaletteTheme.Text;
         Font = new Font("Segoe UI", 9.25f);
         ItemHeight = (int)Math.Round(23 * DeviceDpi / 96f);
     }
@@ -90,7 +90,7 @@ sealed class ChoiceBox : ComboBox
     {
         if (e.Index < 0) return;
         using var fill = new SolidBrush(e.State.HasFlag(DrawItemState.Selected) && !e.State.HasFlag(DrawItemState.ComboBoxEdit)
-            ? Color.FromArgb(45, 83, 109) : BackColor);
+            ? PaletteTheme.Highlight : BackColor);
         e.Graphics.FillRectangle(fill, e.Bounds);
         var bounds = Rectangle.Inflate(e.Bounds, -4, 0);
         TextRenderer.DrawText(e.Graphics, Items[e.Index]?.ToString(), Font, bounds, ForeColor, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
@@ -111,7 +111,7 @@ sealed class ChoiceBox : ComboBox
         g.DrawRectangle(outline, 0, 0, Width - 1, Height - 1);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         int x = (Width + right) / 2, y = Height / 2, d = Math.Max(3, DeviceDpi / 26);
-        using var pen = new Pen(Color.Silver, Math.Max(1f, DeviceDpi / 90f));
+        using var pen = new Pen(PaletteTheme.Muted, Math.Max(1f, DeviceDpi / 90f));
         g.DrawLines(pen, new Point[] { new(x - d, y - d / 2), new(x, y + d / 2), new(x + d, y - d / 2) });
     }
     protected override void OnMouseWheel(MouseEventArgs e)

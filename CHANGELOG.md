@@ -5,6 +5,14 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.0] - 2026-12-15
+
+- Search screenshots and actions from the tray. Recent files and bulk copies follow the active server.
+- Type `copy 7` to copy seven paths in capture order. Use Ctrl+3 for the last three and Ctrl+, for options.
+- Paste text into search with Ctrl+V. The global manual upload shortcut remains Ctrl+Alt+U by default.
+- Follow the Windows light or dark app theme in the tray panel and preview. Reuse thumbnails while filtering.
+- Keep the server and automatic upload switch visible below the results.
+
 ## [2.3.0] - 2026-12-15
 
 - Scroll history continuously, preview with the keyboard and see dimensions, size and relative time.

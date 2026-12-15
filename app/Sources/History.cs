@@ -7,8 +7,7 @@ sealed partial class Dashboard
 {
     string? dragPath;
     Panel? stack;
-    Label? counter;
-    int cursor = -1, scrollId, strip, lastCount;
+    int cursor = 0, scrollId, strip, lastCount;
     static string ImageInfo(string file)
     {
         try
@@ -24,32 +23,9 @@ sealed partial class Dashboard
         catch (UnauthorizedAccessException) { return ""; }
     }
 
-    void CountRows()
-    {
-        if (counter is { IsDisposed: false }) counter.Text = $"{offset + 1}–{Math.Min(offset + 4, Store.History.Count)}   /   {Store.History.Count}";
-    }
-    void ScrollTo(int target)
-    {
-        if (stack is not { IsDisposed: false } list) return;
-        offset = Math.Clamp(target, 0, Math.Max(0, Store.History.Count - 4));
-        CountRows();
-        hover.Cancel();
-        if (cursor >= 0 && (cursor < offset || cursor >= offset + 4)) { cursor = -1; RefreshRows(); return; }
-        int id = ++scrollId, start = list.Top, end = -D(52 * offset);
-        Motion.Animate(list, 145, t => { if (id == scrollId && !list.IsDisposed) list.Top = start + (int)Math.Round((end - start) * t); });
-    }
-    void Navigate(int delta)
-    {
-        if (app.Collecting) { MoveStrip(delta); return; }
-        if (Store.History.Count == 0) return;
-        cursor = cursor < 0 ? offset : Math.Clamp(cursor + delta, 0, Store.History.Count - 1);
-        offset = Math.Clamp(offset, Math.Max(0, cursor - 3), cursor);
-        RefreshRows();
-    }
-
     void ToggleCollection()
     {
-        bool finishing = app.Collecting;
+        query = ""; cursor = offset = 0; bool finishing = app.Collecting;
         selecting = false; selected.Clear(); cursor = -1; strip = 0;
         app.ToggleBatch();
         if (finishing && !app.Collecting) Dismiss();
