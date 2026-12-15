@@ -11,7 +11,7 @@ sealed class SurfaceButton : Button
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.Clear(Parent is Dashboard && Tag is string ? Color.FromArgb(15, 17, 20) : Parent?.BackColor ?? Color.Black);
+        g.Clear(Parent?.BackColor ?? Color.Black);
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         int radius = Math.Max(4, DeviceDpi / 14);
         var bounds = new Rectangle(1, 1, Width - 2, Height - 2);
@@ -34,7 +34,7 @@ sealed class SurfaceButton : Button
 class Flyout : Form
 {
     protected static readonly Color Ink = Color.FromArgb(239, 239, 241), Muted = Color.FromArgb(155, 157, 162),
-        Card = Color.FromArgb(35, 38, 42), Blue = Color.FromArgb(73, 220, 178), Dark = Color.FromArgb(24, 27, 31);
+        Card = Color.FromArgb(41, 43, 48), Blue = Color.FromArgb(125, 202, 255), Dark = Color.FromArgb(28, 29, 33);
     protected Flyout(int width, int height)
     {
         FormBorderStyle = FormBorderStyle.None;
@@ -89,7 +89,7 @@ class Flyout : Form
             Font = new Font("Segoe UI Semibold", 9f)
         }, x, y, w, height, parent);
         b.FlatAppearance.BorderSize = 0;
-        b.FlatAppearance.MouseOverBackColor = primary ? Color.Aquamarine : Color.FromArgb(56, 67, 84);
+        b.FlatAppearance.MouseOverBackColor = primary ? Color.LightBlue : Color.FromArgb(56, 67, 84);
         b.Click += (_, _) => action();
         return b;
     }
@@ -126,12 +126,11 @@ sealed class Dashboard : Flyout
     int page;
     Panel body = null!;
     bool pinned;
-    public Dashboard(TrayApp app) : base(380, 348)
+    public Dashboard(TrayApp app) : base(338, 376)
     {
         this.app = app;
         Text = "Screenshot Uploader";
         Disposed += (_, _) => tips.Dispose();
-        Paint += (_, e) => { using var fill = new SolidBrush(Rail); e.Graphics.FillRectangle(fill, 0, 0, D(44), Height); };
         AllowDrop = true;
         DragEnter += (_, e) => e.Effect = e.Data?.GetDataPresent(DataFormats.FileDrop) == true ? DragDropEffects.Copy : DragDropEffects.None;
         DragDrop += (_, e) => { if (e.Data?.GetData(DataFormats.FileDrop) is string[] files) { Hide(); app.Import(files); } };
@@ -140,7 +139,7 @@ sealed class Dashboard : Flyout
     readonly ToolTip tips = new();
     int offset;
     bool selecting;
-    static readonly Color Rail = Color.FromArgb(15, 17, 20), Accent = Color.FromArgb(26, 52, 48);
+    static readonly Color Accent = Color.FromArgb(36, 61, 81);
     Button Tool(string glyph, string name, int x, int y, int width, Action run, bool active = false, Control? parent = null)
     {
         var b = Btn(name, x, y, width, run, false, parent, 30);
@@ -148,7 +147,7 @@ sealed class Dashboard : Flyout
         b.AccessibleName = name;
         tips.SetToolTip(b, name);
         b.Font = new Font("Segoe MDL2 Assets", 11);
-        b.BackColor = active ? Accent : (parent?.BackColor ?? Rail);
+        b.BackColor = active ? Accent : (parent?.BackColor ?? Dark);
         b.ForeColor = active ? Blue : Muted;
         return b;
     }
@@ -158,36 +157,97 @@ sealed class Dashboard : Flyout
         RefreshRows();
         if (Visible && !Store.Demo) app.Place(this);
     }
+    protected override bool ProcessCmdKey(ref Message msg, Keys key)
+    {
+        switch (key)
+        {
+            case Keys.Control | Keys.D1: ChangePage(0); return true;
+            case Keys.Control | Keys.D2: ChangePage(1); return true;
+            case Keys.Control | Keys.D3: ChangePage(2); return true;
+            case Keys.Control | Keys.S: ChangePage(3); return true;
+            case Keys.Control | Keys.P: app.TogglePause(); return true;
+            case Keys.Control | Keys.L: Hide(); app.OpenLog(); return true;
+            case Keys.Control | Keys.V: Hide(); app.Run("upload"); return true;
+            case Keys.Control | Keys.G: app.ToggleBatch(); Hide(); return true;
+            case Keys.Control | Keys.E: Hide(); app.ToggleEdit(); return true;
+            case Keys.PageDown when page == 0 && offset + 4 < Store.History.Count: offset += 4; RefreshRows(); return true;
+            case Keys.PageUp when page == 0 && offset > 0: offset -= 4; RefreshRows(); return true;
+            case Keys.Enter when page == 0 && selecting && selected.Count > 0:
+                CopyPaths(Store.History.Where(x => selected.Contains(x.Remote))); return true;
+        }
+        if (page == 0 && (int)key >= (int)Keys.D1 && (int)key <= (int)Keys.D4)
+        {
+            int index = offset + (int)key - (int)Keys.D1;
+            if (index < Store.History.Count) CopyPaths([Store.History[index]]);
+            return true;
+        }
+        return base.ProcessCmdKey(ref msg, key);
+    }
+
     public void RefreshRows()
     {
         if (IsDisposed) return;
         SuspendLayout();
         tips.RemoveAll();
         Clear(this);
-        int height = page == 0 ? 348 : 454;
-        ClientSize = new Size(D(380), D(height));
-        BackColor = Dark;
-        string[] tabs = [T("History", "Cronologia"), T("Statistics", "Statistiche"), T("Options", "Opzioni")];
+        int height = page switch { 0 => 376, 3 => Math.Clamp(125 + Store.Servers.Count * 58, 210, 454), _ => 480 };
+        ClientSize = new Size(D(338), D(height));
+        string[] tabs = [T("History", "Cronologia"), T("Statistics", "Statistiche"), T("Options", "Opzioni"), L("Server")];
         string[] icons = ["\uE81C", "\uE9D2", "\uE713"];
+        var title = LabelAt(page == 0 ? "Screenshots" : tabs[page], 15, 7, 143, 32, Ink, 12, true);
+        tips.SetToolTip(title, "Screenshot Uploader " + TrayApp.Version);
         for (int i = 0; i < 3; i++)
         {
             int tab = i;
-            Tool(icons[i], tabs[i], 5, 8 + i * 38, 34, () => ChangePage(tab), page == i);
+            var button = Tool(icons[i], tabs[i], 164 + i * 33, 8, 31, () => ChangePage(tab), page == i);
+            tips.SetToolTip(button, tabs[i] + "  Ctrl+" + (i + 1));
         }
-        Tool(pinned ? "\uE77A" : "\uE718", pinned ? T("Unpin", "Sblocca") : T("Pin", "Fissa"), 5, height - 75, 34, () => { pinned = !pinned; RefreshRows(); }, pinned);
-        Tool("\uE8BB", T("Close", "Chiudi"), 5, height - 38, 34, Close);
-        var title = LabelAt(page == 0 ? T("Screenshots", "Schermate") : tabs[page], 58, 8, 121, 26, Ink, 12, true);
-        title.BackColor = Dark;
-        var server = LabelAt(app.ActiveLabel, 180, 10, 110, 24, Muted, 8.5f, true);
-        server.BackColor = Dark;
-        server.Cursor = Cursors.Hand;
-        server.Click += (_, _) => { Hide(); app.ShowSettings(); };
-        var toggle = Btn(app.Paused ? L("Resume") : L("Pause"), 292, 9, 75, () => app.TogglePause(), false, null, 24);
-        toggle.BackColor = app.Paused ? Card : Accent;
-        toggle.ForeColor = app.Paused ? Muted : Blue;
-        body = Add(new Panel { BackColor = Dark }, 57, 42, 310, height - 52);
-        if (page == 0) History(); else if (page == 1) Stats(); else Options();
+        Tool(pinned ? "\uE77A" : "\uE718", pinned ? T("Unpin", "Sblocca") : T("Pin", "Fissa"), 266, 8, 29, () => { pinned = !pinned; RefreshRows(); }, pinned);
+        Tool("\uE8BB", T("Close", "Chiudi"), 297, 8, 29, Close);
+        var target = Btn(app.ActiveLabel + "   ⌄", 12, 40, 142, () => ChangePage(page == 3 ? 0 : 3), false, null, 26);
+        target.BackColor = page == 3 ? Accent : Card;
+        target.ForeColor = Blue;
+        tips.SetToolTip(target, (app.Destination ?? L("Add a server in Settings")) + "  ·  Ctrl+S");
+        var state = app.State switch
+        {
+            State.Error => L("Error"),
+            State.Uploading => L("Uploading…"),
+            State.Paused => T("Paused", "In pausa"),
+            _ => L("Active")
+        };
+        var status = LabelAt("●  " + state, 164, 39, 88, 28, app.State == State.Paused ? Color.FromArgb(239, 193, 111) : Icons.ColorOf(app.State), 8.6f, true);
+        tips.SetToolTip(status, app.StatusDetail);
+        if (app.State == State.Error) { status.Cursor = Cursors.Hand; status.Click += (_, _) => { Hide(); app.OpenLog(); }; }
+        var toggle = Btn(app.Paused ? L("Resume") : L("Pause"), 251, 40, 75, app.TogglePause, false, null, 26);
+        tips.SetToolTip(toggle, app.StatusDetail + "  ·  Ctrl+P");
+        body = Add(new Panel { BackColor = Dark }, 14, 74, 310, height - 80);
+        if (page == 0) History(); else if (page == 1) Stats(); else if (page == 2) Options(); else Servers();
         ResumeLayout(true);
+    }
+
+    void Servers()
+    {
+        var list = Add(new Panel { Name = "ServerList", AutoScroll = true }, 0, 0, 310, (int)(body.Height * 96d / DeviceDpi) - 43, body);
+        int y = 0;
+        foreach (var s in Store.Servers)
+        {
+            bool current = s.Key == Store.ActiveServer?.Key;
+            var row = Add(new Panel { BackColor = current ? Accent : Card, Cursor = Cursors.Hand }, 0, y, 289, 53, list);
+            var name = LabelAt((current ? "✓  " : "") + s.Name, 11, 3, 262, 23, current ? Blue : Ink, 10, true, row);
+            var detail = LabelAt(s.Display, 11, 25, 262, 22, Muted, 8.5f, false, row);
+            foreach (Control c in new Control[] { row, name, detail })
+            {
+                tips.SetToolTip(c, s.Display);
+                c.Click += (_, _) =>
+                {
+                    if (app.Collecting) { app.Notify(T("Collection active", "Raccolta attiva"), T("Finish before switching", "Concludi prima di cambiare server"), false); return; }
+                    if (!current) app.SwitchServer(s.Key);
+                    ChangePage(0);
+                };
+            }
+            y += 58;
+        }
+        Btn(L("Settings…"), 0, (int)(body.Height * 96d / DeviceDpi) - 38, 310, () => { Hide(); app.ShowSettings(); }, false, body);
     }
     Panel Tile(int x, int y, int width, int height)
     {
@@ -201,13 +261,14 @@ sealed class Dashboard : Flyout
     {
         var actions = Tile(0, 0, 310, 40);
         var send = Btn(T("Upload", "Invia"), 5, 5, 72, () => { Hide(); app.Run("upload"); }, true, actions, 30);
-        tips.SetToolTip(send, T("Upload clipboard image", "Carica immagine dagli appunti"));
+        tips.SetToolTip(send, T("Upload clipboard image", "Carica immagine dagli appunti") + "  ·  Ctrl+V  " + Store.Hotkey);
         var collect = Btn(app.BatchLabel, 81, 5, 86, () => { app.ToggleBatch(); Hide(); }, false, actions, 30);
+        tips.SetToolTip(collect, app.BatchLabel + "  ·  Ctrl+G");
         collect.ForeColor = app.Collecting ? Blue : Ink;
         string label = app.Annotating ? T("Cancel", "Annulla") : T("Annotate", "Annota");
         var edit = Btn(label, 167, 5, 96, () => { Hide(); app.ToggleEdit(); }, false, actions, 30);
         edit.ForeColor = app.Annotating ? Blue : Ink;
-        tips.SetToolTip(edit, app.Paused && Clip.HasImage ? T("Edit clipboard", "Annota appunti") : T("Annotate next screenshot", "Annota il prossimo screenshot"));
+        tips.SetToolTip(edit, app.Paused && Clip.HasImage ? T("Edit clipboard", "Annota appunti") : T("Annotate next screenshot", "Annota il prossimo screenshot") + "  ·  Ctrl+E");
         Tool("\uE710", T("Drop or choose files", "Trascina o scegli file"), 268, 5, 36, () =>
         {
             Hide();
@@ -254,7 +315,7 @@ sealed class Dashboard : Flyout
             foreach (Control c in new Control[] { row, stamp, host, pic })
             {
                 c.Cursor = Cursors.Hand;
-                tips.SetToolTip(c, item.Remote);
+                tips.SetToolTip(c, item.Remote + "\n" + item.Server + "  ·  " + TrayApp.Ago(item.Date));
                 if (c != pic || !cached || selecting) c.Click += (_, _) => Choose();
             }
             if (selecting) Tool(selected.Contains(item.Remote) ? "\uE73D" : "\uE739", T("Select", "Seleziona"), 266, 6, 34, Choose, selected.Contains(item.Remote), row);
@@ -384,12 +445,13 @@ sealed class Dashboard : Flyout
             f.Days = d; f.Save(); app.Clean();
         };
         Btn(T("Servers & shortcuts", "Server e tasti"), 0, 215, 151, () => { Hide(); app.ShowSettings(); }, true, body);
-        Btn(T("Clipboard upload", "Invia appunti"), 159, 215, 151, () => { Hide(); app.Run("upload"); }, false, body);
+        Btn(L("Server"), 159, 215, 151, () => ChangePage(3), false, body);
         Btn(T("Explorer · Send to", "Invia a…"), 0, 258, 151, () => SendTo.Toggle(this), false, body);
         Btn(app.Available ?? T("Check updates", "Aggiornamenti"), 159, 258, 151, () => { if (app.Available != null) app.Releases(); else app.CheckUpdates(true); }, false, body);
         Btn(L("Open log"), 0, 301, 151, () => { Hide(); app.OpenLog(); }, false, body);
         Btn(L("Quit"), 159, 301, 151, () => app.Run("quit"), false, body);
-        if (app.Available != null) Btn(T("Open release", "Apri release") + " " + app.Available, 0, 343, 310, app.Releases, true, body);
+        if (Legacy.Present && !Store.Demo) Btn(L("Turn off the previous version (Python)…"), 0, 343, 310, app.AskDisableLegacy, false, body, 28);
+        else if (app.Available != null) Btn(T("Open release", "Apri release") + " " + app.Available, 0, 343, 310, app.Releases, true, body);
         LabelAt("Screenshot Uploader  ·  " + TrayApp.Version, 0, 371, 310, 32, Muted, 9, false, body);
     }
 }

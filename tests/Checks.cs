@@ -73,7 +73,19 @@ static class Checks
         Check(app.Paused,"restore pause after collection");
         using var panel=new Dashboard(app);
         panel.RefreshRows();
-        panel.Opacity=0;panel.Show();panel.Update();
+        panel.Opacity=0;
+        typeof(TrayApp).GetField("panel",binding)!.SetValue(app,panel);
+        var icon=(NotifyIcon)typeof(TrayApp).GetField("tray",binding)!.GetValue(app)!;
+        Check(icon.ContextMenuStrip==null,"no classic tray menu");
+        foreach(var mouse in new[]{MouseButtons.Left, MouseButtons.Right}){
+            panel.Hide();
+            typeof(NotifyIcon).GetMethod("OnMouseUp",binding)!.Invoke(icon,[new MouseEventArgs(mouse,1,0,0,0)]);
+            Check(panel.Visible,mouse+" opens the shared dashboard");
+        }
+        var picker=panel.Controls.OfType<Button>().Single(b=>b.Text.StartsWith(app.ActiveLabel));
+        picker.PerformClick();
+        Check(panel.Controls.Find("ServerList",true).Length==1,"server picker");
+        panel.Update();
         foreach(var tab in new[]{"Cronologia","Statistiche","Opzioni"}){
             var button=panel.Controls.OfType<Button>().Single(b=>b.Text==tab);
             typeof(Button).GetMethod("OnClick",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.Invoke(button,[EventArgs.Empty]);

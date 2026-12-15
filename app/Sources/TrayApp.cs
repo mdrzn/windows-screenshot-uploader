@@ -238,7 +238,6 @@ sealed class TrayApp : ApplicationContext
             busy--;
             queue.Release();
             UpdateState();
-            if (panel?.Visible == true) panel.RefreshRows();
         }
     }
 
@@ -384,7 +383,7 @@ sealed class TrayApp : ApplicationContext
         finally { cleaning = false; }
     }
     // ------------------------------------------------------------ stato
-    public void TogglePause() { SetPaused(!paused); panel?.RefreshRows(); }
+    public void TogglePause() => SetPaused(!paused);
     void SetPaused(bool value)
     {
         paused = value;
@@ -429,6 +428,15 @@ sealed class TrayApp : ApplicationContext
         UpdateState();
     }
 
+    public string? Destination => (batchServer ?? Store.ActiveServer)?.Display;
+    public string StatusDetail => lastError ?? StatusText;
+    public static string Ago(DateTime date)
+    {
+        var age = DateTime.Now - date;
+        return age.TotalMinutes < 1 ? L("just now") : age.TotalHours < 1 ? L("{0} min ago", (int)age.TotalMinutes)
+            : age.TotalDays < 1 ? L("{0} h ago", (int)age.TotalHours) : L("{0} d ago", (int)age.TotalDays);
+    }
+
     string StatusText => State switch
     {
         State.Uploading => L("Uploading…"),
@@ -442,6 +450,7 @@ sealed class TrayApp : ApplicationContext
         tray.Icon = icons[State];
         var text = (Collecting ? BatchLabel + " · " : "") + $"Screenshot Uploader — {StatusText}" + (Store.ActiveServer is Server s ? $"\n{s.Name}" : "");
         tray.Text = text.Length > 127 ? text[..127] : text;
+        if (panel?.Visible == true) panel.RefreshRows();
     }
 
     Rectangle? IconRect()
@@ -466,7 +475,7 @@ sealed class TrayApp : ApplicationContext
         {
             var a = Screen.PrimaryScreen!.WorkingArea;
             OpenPanel();
-            panel!.Location = new Point(a.Left + (a.Width-panel.Width)/2, a.Top + a.Height / 6);
+            panel!.Location = new Point(a.Left + (a.Width - panel.Width) / 2, a.Top + a.Height / 6);
         });
         steps.Enqueue(() =>
         {
@@ -517,7 +526,7 @@ sealed class TrayApp : ApplicationContext
         settings.Activate();
     }
 
-    void AskDisableLegacy()
+    public void AskDisableLegacy()
     {
         var answer = MessageBox.Show(
             L("The Python version of Screenshot Uploader is still set to start with Windows, so screenshots would be uploaded twice.\n\nTurn it off? Its startup script is moved to %APPDATA%\\ScreenshotUploader\\legacy-backup (not deleted), the running copy is stopped, and this version starts with Windows instead."),

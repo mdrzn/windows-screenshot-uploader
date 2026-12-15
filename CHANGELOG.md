@@ -7,6 +7,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [2.1.2] - 2026-12-15
 
+- Added a compact Windows toolbar, in-panel server picker and keyboard shortcuts.
 - Both mouse buttons open the same dashboard. Removed the legacy context menu.
 
 ## [2.1.1] - 2026-12-15

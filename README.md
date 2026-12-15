@@ -67,12 +67,16 @@ powershell -ExecutionPolicy Bypass -File app\build.ps1   # -> dist\ScreenshotUpl
 |:--|:--|
 | Upload the image in the clipboard by hand | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>U</kbd>, or *Upload* in the panel |
 | Re-copy a path | Click it under *Recent uploads* |
-| Switch server | Click the server name at the top, then choose *Use for uploads* |
+| Switch server | Click the destination at the top and select a server |
 | Stop uploading for a while | *Pause* in the menu (the icon turns gray) |
 | Start with Windows | *Start with Windows* in Settings |
 | Script it | `ScreenshotUploader.exe --upload`, `--pause`, `--resume`, `--toggle`, `--server <name>`, `--settings`, `--menu`, `--collect`, `--annotate`, `--quit` (sent to the running app) |
 
 Only **new** images are uploaded: whatever is already in the clipboard when the app starts, or what you copy while it's paused, is left alone. Text, files copied in Explorer and the path the app writes itself are ignored. If you copy something else while an upload is running, the clipboard isn't touched: the path is still under *Recent uploads*.
+
+### Panel shortcuts
+
+With the panel focused, use **Ctrl+1 / 2 / 3** for history, statistics and options, **Ctrl+S** for servers, **Ctrl+P** for pause, **Ctrl+L** for the log, **Ctrl+V** to upload the clipboard, **Ctrl+G** for a collection and **Ctrl+E** to annotate. In history, **1–4** copy the corresponding visible path, **PgUp/PgDn** change pages and **Enter** copies a selection. Hover an upload for its full path, server and age. Hover the destination for its connection details.
 
 ### Workflow in 2.1
 
