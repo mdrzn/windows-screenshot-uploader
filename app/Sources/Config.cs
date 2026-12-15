@@ -132,6 +132,11 @@ static class Store
         History.Insert(0, new Upload(remote, server, DateTime.Now));
         if (History.Count > 15) History.RemoveRange(15, History.Count - 15);
         if (Demo) return;
+        SaveHistory();
+    }
+    public static void SaveHistory()
+    {
+        if (Demo) return;
         try { WriteAtomic(HistoryPath, JsonSerializer.Serialize(History, historyJson)); }
         catch (Exception e) { Log.Warn($"Can't save the upload history: {e.Message}"); }
     }

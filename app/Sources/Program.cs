@@ -29,11 +29,15 @@ static class Program
                 case "--resume": command = "resume"; break;
                 case "--toggle": command = "toggle"; break;
                 case "--settings": command = "settings"; break;
+                case "--collect": command = "collect"; break;
+                case "--annotate": command = "annotate"; break;
                 case "--menu": command = "menu"; break;
                 case "--quit": command = "quit"; break;
             }
         }
 
+        var files = args.Where(Path.IsPathFullyQualified).ToArray();
+        if (!Store.Demo && files.Length > 0 && command == null) command = "files:" + System.Text.Json.JsonSerializer.Serialize(files);
         using var mutex = new Mutex(true, Store.Demo ? @"Local\ScreenshotUploader.Demo" : @"Local\ScreenshotUploader", out bool first);
         if (!first)
         {
@@ -48,6 +52,7 @@ static class Program
         Application.SetColorMode(SystemColorMode.System);
 #pragma warning restore WFO5001
 
+        Features.Load();
         var app = new TrayApp();
         Ipc.Listen(app.Run);
         if (docs != null) app.RenderDocs(docs);

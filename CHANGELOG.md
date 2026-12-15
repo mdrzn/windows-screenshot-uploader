@@ -5,6 +5,13 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-12-15
+
+- Added dual-format clipboard, ordered collections, image history and a pre-upload annotation editor.
+- Added Explorer Send to, multi-file drop, compact notifications, local statistics and GitHub release checks.
+- Added optional lossless recompression, AI resizing and opt-in cleanup with verified upload receipts.
+- Reuse OpenSSH for short bursts, limit queued input and publish completed uploads atomically.
+
 ## [2.0.1] - 2026-11-12
 
 ### Fixed

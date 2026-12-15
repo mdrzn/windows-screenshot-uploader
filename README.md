@@ -4,7 +4,7 @@ Take a screenshot on Windows, get a path you can paste straight into a remote Cl
 
 ![Platform](https://img.shields.io/badge/platform-Windows_10%2F11-blue.svg)
 ![License](https://img.shields.io/badge/license-GPLv3-blue.svg)
-![Version](https://img.shields.io/badge/version-2.0.1-orange.svg)
+![Version](https://img.shields.io/badge/version-2.1.0-orange.svg)
 
 > 🍎 **On a Mac?** The Mac equivalent is at [**mdrzn/claude-screenshot-uploader**](https://github.com/mdrzn/claude-screenshot-uploader).
 
@@ -19,7 +19,7 @@ Take a screenshot on Windows, get a path you can paste straight into a remote Cl
 
 When Claude Code runs on a remote server over SSH, it can read files on *that* server — not the image sitting in your Windows clipboard. Pasting a screenshot into the terminal does nothing useful, so you end up repeating the same steps by hand: save the image, `scp` it up, work out where it landed, type the path.
 
-Screenshot Uploader collapses that into one step. Take a screenshot (<kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>, <kbd>PrtScn</kbd>, ShareX, Greenshot…): the image is uploaded and its remote path **replaces it in the clipboard**, so the only thing left to do is paste.
+Screenshot Uploader collapses that into one step. Take a screenshot (<kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>, <kbd>PrtScn</kbd>, ShareX, Greenshot…): the image is uploaded and its remote path **is copied alongside the image**, so the only thing left to do is paste.
 
 ```
 You: have a look at this — /tmp/screenshots/screenshot-20261111-143012.png
@@ -34,7 +34,7 @@ Claude: [reads the image]
 - 🕘 **Recent uploads** — the last uploads in the menu; click one to copy its path again.
 - ⌨️ **Shortcut** — <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>U</kbd> uploads the image in the clipboard by hand (works while paused too); choose another one or turn it off in Settings.
 - ⏸️ **Pause / Resume** — from the menu, when you're copying images you don't want uploaded.
-- 🔔 **Native notifications** — for every upload, including failures, so nothing fails silently.
+- 🔔 **Compact tray notifications** — for every upload, including failures, so nothing fails silently.
 - 📦 **One file** — a single `.exe` with .NET included: no Python, no installer, no console window. English and Italian (follows the Windows language).
 
 The tray icon tells you what's going on:
@@ -60,7 +60,7 @@ powershell -ExecutionPolicy Bypass -File app\build.ps1   # -> dist\ScreenshotUpl
 ## 📸 Usage
 
 1. Open **Settings…** from the tray icon, add a server and click **Test**.
-2. Take a screenshot — it's uploaded right away and the remote path replaces the image in the clipboard.
+2. Take a screenshot — it's uploaded right away and the clipboard offers both the remote path and image.
 3. Paste the path into Claude Code.
 
 | To… | Do |
@@ -70,9 +70,24 @@ powershell -ExecutionPolicy Bypass -File app\build.ps1   # -> dist\ScreenshotUpl
 | Switch server | *Server* in the menu |
 | Stop uploading for a while | *Pause* in the menu (the icon turns gray) |
 | Start with Windows | *Start with Windows* in Settings |
-| Script it | `ScreenshotUploader.exe --upload`, `--pause`, `--resume`, `--toggle`, `--server <name>`, `--settings`, `--quit` (sent to the running app) |
+| Script it | `ScreenshotUploader.exe --upload`, `--pause`, `--resume`, `--toggle`, `--server <name>`, `--settings`, `--menu`, `--collect`, `--annotate`, `--quit` (sent to the running app) |
 
 Only **new** images are uploaded: whatever is already in the clipboard when the app starts, or what you copy while it's paused, is left alone. Text, files copied in Explorer and the path the app writes itself are ignored. If you copy something else while an upload is running, the clipboard isn't touched: the path is still under *Recent uploads*.
+
+### Workflow in 2.1
+
+Left-click the tray icon for **History**, **Statistics** and **Options**. Right-click for the classic quick menu. Pin the panel to keep it open while dragging files from Explorer, or click the drop area to choose PNG, JPEG, BMP or GIF files. GIF imports use the first frame. Use **Explorer · Send to** to install or remove the shortcut for the current Windows user.
+
+- **Collect** starts a group on the current server. Each screenshot uploads immediately. The clipboard lists successful paths in capture order, one per line. **Finish** copies the list again and closes the group. You can also select rows or copy the latest 2, 3 or 5 paths.
+- **Annotate next** lets you add arrows, rectangles, highlights and solid black masks before uploading. Press Esc to discard. To edit an existing image, pause first, take a screenshot, then choose **Edit clipboard**. A copy already sent to a server cannot be redacted this way.
+- **Dual clipboard** publishes Unicode text, PNG and a Windows bitmap. The receiving app chooses the format. Use **Path** or **Image** in History to force one format. Click a thumbnail to preview. Collection mode writes text only.
+- **Original** keeps the original clipboard PNG. **Smart** tries a smaller PNG with matching pixels on images up to 12 MP and 12 MB. **AI** limits the longest side to 2560 pixels. History keeps the full-size version, including any annotations.
+- **Local data** includes counters, recent paths and upload receipts in the app data directory. The optional local image cache holds up to 15 images within 100 MB plus thumbnails. Turning the cache off clears those pictures. Previous versions have no thumbnails.
+- **Remote cleanup** is off by default. Choose 1, 7 or 30 days and review the prompt to enable it for one configured destination. While that destination is active, the app checks up to 20 expired receipts each hour. It verifies the physical directory, generated name, regular file type and SHA-256 digest before deleting each file. Only the latest 5,000 receipts from this installation are tracked. Files from older versions are excluded.
+- **SSH** uses the Windows OpenSSH client and a Linux shell with GNU coreutils, including head, mktemp and ln with -T. A connection stays available for three idle minutes by default. The server needs no installed agent. The local queue admits up to 24 uploads and 256 MB of queued input. The image limit is 48 MB.
+- **Updates** checks the public GitHub release endpoint once a day. Installation remains manual. Statistics start with this version and stay on this PC.
+
+Run `powershell -File tests\check.ps1` with the .NET 10 SDK for local checks. Clipboard tests use a private Windows window station. The optional `-SshTest` requires default SSH port and identity settings and sends three synthetic images to a unique temporary directory on the configured server, then removes the verified test files.
 
 ## 🔧 Configuration
 
@@ -117,7 +132,7 @@ Keys protected by a passphrase work through the Windows `ssh-agent` service (*Se
 - **"The OpenSSH client isn't installed"** — add it in *Settings → System → Optional features → OpenSSH Client* (it's there by default on Windows 10 1809+ and 11).
 - **Nothing happens after a screenshot** — check the icon isn't gray (paused), and that your screenshot tool copies to the clipboard (Snipping Tool does; some tools only save a file).
 - **The shortcut doesn't work** — another app may own it: Settings shows "already used by another app"; pick a different one.
-- **No notifications** — allow them in *Settings → System → Notifications*, and check Focus / Do not disturb.
+- **No notifications** — check the notification setting in the app. Compact notifications appear next to the tray.
 
 ## 🧰 Upgrading from 1.x (Python)
 

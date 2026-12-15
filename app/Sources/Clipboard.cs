@@ -64,7 +64,7 @@ static class Clip
     public static bool HasImage => !IsOwn && (IsClipboardFormatAvailable(CF_PNG) || IsClipboardFormatAvailable(CF_BITMAP));
 
     // L'immagine negli appunti come PNG (il formato "PNG" se c'e', altrimenti la bitmap); null se non c'e'
-    public static byte[]? ReadImage(IntPtr owner)
+    public static byte[]? ReadImage(IntPtr owner, Action<Bitmap>? capture = null)
     {
         if (!HasImage) return null;
         Bitmap? bitmap = null;
@@ -79,6 +79,7 @@ static class Clip
             bitmap = Image.FromHbitmap(hbitmap); // copia: l'handle resta degli appunti
         }
         finally { CloseClipboard(); }
+        if (capture != null) { capture(bitmap); return null; }
         using (bitmap)
         using (var ms = new MemoryStream())
         {
@@ -87,13 +88,29 @@ static class Clip
         }
     }
 
-    public static bool SetText(IntPtr owner, string text)
+    public static bool SetText(IntPtr owner, string text, byte[]? png = null, uint? expected = null)
     {
         if (!Open(owner)) return false;
         try
         {
-            EmptyClipboard();
-            return Put(CF_UNICODETEXT, Encoding.Unicode.GetBytes(text + "\0")) && Put(CF_OWN, [1]);
+            if (expected.HasValue && expected != Sequence) return false;
+            if (!EmptyClipboard() || !Put(CF_OWN, [1])) return false;
+            if (text.Length > 0 && !Put(CF_UNICODETEXT, Encoding.Unicode.GetBytes(text + "\0"))) return false;
+            if (png != null)
+            {
+                bool placed = Put(CF_PNG, png);
+                try
+                {
+                    using var stream = new MemoryStream(png);
+                    using var image = new Bitmap(stream);
+                    var handle = image.GetHbitmap(Color.White);
+                    if (SetClipboardData(CF_BITMAP, handle) == IntPtr.Zero) DeleteObject(handle);
+                    else placed = true;
+                }
+                catch (Exception e) { Log.Warn(e.Message); }
+                return placed || text.Length > 0;
+            }
+            return true;
         }
         finally { CloseClipboard(); }
     }
@@ -125,11 +142,15 @@ static class Clip
         finally { GlobalUnlock(h); }
     }
 
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
+
     static bool Put(uint format, byte[] bytes)
     {
         var h = GlobalAlloc(0x0002 /* GMEM_MOVEABLE */, (UIntPtr)bytes.Length);
         if (h == IntPtr.Zero) return false;
-        Marshal.Copy(bytes, 0, GlobalLock(h), bytes.Length);
+        var ptr = GlobalLock(h);
+        if (ptr == IntPtr.Zero) { GlobalFree(h); return false; }
+        Marshal.Copy(bytes, 0, ptr, bytes.Length);
         GlobalUnlock(h);
         if (SetClipboardData(format, h) != IntPtr.Zero) return true; // da qui la memoria e' degli appunti
         GlobalFree(h);
