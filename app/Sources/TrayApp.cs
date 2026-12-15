@@ -12,7 +12,6 @@ sealed class TrayApp : ApplicationContext
 {
     readonly SynchronizationContext ui;
     readonly NotifyIcon tray;
-    readonly ContextMenuStrip menu = new() { ShowItemToolTips = true };
     readonly MessageWindow window = new();
     readonly System.Windows.Forms.Timer settle = new() { Interval = 115 };
 
@@ -43,9 +42,11 @@ sealed class TrayApp : ApplicationContext
         settle.Tick += (_, _) => { settle.Stop(); OnClipboardChanged(); };
         window.HotkeyPressed += () => { Log.Info($"Shortcut {Store.Hotkey}"); UploadClipboard(); };
 
-        tray = new NotifyIcon { ContextMenuStrip = menu };
-        menu.Opening += (_, e) => { BuildMenu(); e.Cancel = false; };
-        tray.MouseUp += (_, e) => { if (e.Button == MouseButtons.Left) OpenPanel(); };
+        tray = new NotifyIcon();
+        tray.MouseUp += (_, e) =>
+        {
+            if (e.Button is MouseButtons.Left or MouseButtons.Right) OpenPanel();
+        };
         UpdateState();
         tray.Visible = true;
 
@@ -443,92 +444,6 @@ sealed class TrayApp : ApplicationContext
         tray.Text = text.Length > 127 ? text[..127] : text;
     }
 
-    // ------------------------------------------------------------ menu
-    void BuildMenu()
-    {
-        menu.Items.Clear();
-        var size = SystemInformation.SmallIconSize.Width;
-        menu.Items.Add(new ToolStripMenuItem("Screenshot Uploader…", null, (_, _) => OpenPanel()));
-
-        // intestazione: stato (pallino colorato come l'icona) e server attivo. Etichette, non voci disattivate,
-        // perche' una voce disattivata ingrigisce anche il pallino
-        var dot = Icons.Dot(Icons.ColorOf(State), size);
-        if (State == State.Error && lastError != null)
-            menu.Items.Add(new ToolStripMenuItem(L("Last upload failed — click to open the log"), dot, (_, _) => OpenLog()) { ToolTipText = lastError });
-        else
-            menu.Items.Add(new ToolStripLabel(StatusText, dot) { ImageAlign = ContentAlignment.MiddleLeft, TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0, 3, 0, 1) });
-        // immagine trasparente grande quanto il pallino: il testo si allinea a quello dello stato
-        menu.Items.Add(new ToolStripLabel(Store.ActiveServer is Server a ? $"{a.Name} — {a.Display}" : L("Add a server in Settings"), new Bitmap(size, size))
-        {
-            ForeColor = SystemColors.GrayText,
-            ImageAlign = ContentAlignment.MiddleLeft,
-            TextAlign = ContentAlignment.MiddleLeft,
-            Margin = new Padding(0, 0, 0, 3),
-        });
-        menu.Items.Add(new ToolStripSeparator());
-
-        menu.Items.Add(new ToolStripMenuItem(L("Upload clipboard image"), null, (_, _) => UploadClipboard())
-        {
-            ShortcutKeyDisplayString = Store.Hotkey,
-            Enabled = Store.Demo || Clip.HasImage && Store.ActiveServer != null,
-        });
-
-        if (Store.History.Count > 0)
-        {
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(new ToolStripMenuItem(L("Recent uploads — click to copy the path")) { Enabled = false });
-            foreach (var u in Store.History.Take(10))
-                menu.Items.Add(new ToolStripMenuItem(u.Remote.Split('/').Last(), null, (_, _) => CopyPath(u))
-                {
-                    ShortcutKeyDisplayString = Ago(u.Date),
-                    ToolTipText = $"{u.Remote}\n{u.Server}",
-                });
-        }
-
-        menu.Items.Add(new ToolStripSeparator());
-        if (Store.Servers.Count > 0)
-        {
-            var servers = new ToolStripMenuItem(L("Server"));
-            foreach (var s in Store.Servers)
-            {
-                var key = s.Key;
-                servers.DropDownItems.Add(new ToolStripMenuItem(s.Name, null, (_, _) => SwitchServer(key))
-                {
-                    Checked = s.Key == Store.ActiveServer?.Key,
-                    ShortcutKeyDisplayString = s.Target,
-                });
-            }
-            menu.Items.Add(servers);
-        }
-        menu.Items.Add(new ToolStripMenuItem(paused ? L("Resume") : L("Pause"), null, (_, _) => SetPaused(!paused)));
-
-        menu.Items.Add(new ToolStripSeparator());
-        if (Legacy.Present)
-            menu.Items.Add(new ToolStripMenuItem(L("Turn off the previous version (Python)…"), null, (_, _) => AskDisableLegacy()));
-        menu.Items.Add(new ToolStripMenuItem(L("Settings…"), null, (_, _) => ShowSettings()));
-        menu.Items.Add(new ToolStripMenuItem(L("Open log"), null, (_, _) => OpenLog()));
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(new ToolStripMenuItem(L("Quit"), null, (_, _) => Quit()));
-    }
-
-    static string Ago(DateTime d)
-    {
-        var t = DateTime.Now - d;
-        return t.TotalMinutes < 1 ? L("just now")
-             : t.TotalHours < 1 ? L("{0} min ago", (int)t.TotalMinutes)
-             : t.TotalDays < 1 ? L("{0} h ago", (int)t.TotalHours)
-             : L("{0} d ago", (int)t.TotalDays);
-    }
-
-    void CopyPath(Upload u)
-    {
-        if (Clip.SetText(window.Handle, u.Remote))
-        {
-            lastSequence = Clip.Sequence;
-            Log.Info($"Copied again: {u.Remote}");
-        }
-    }
-
     Rectangle? IconRect()
     {
         try
@@ -550,13 +465,15 @@ sealed class TrayApp : ApplicationContext
         steps.Enqueue(() =>
         {
             var a = Screen.PrimaryScreen!.WorkingArea;
-            BuildMenu();
-            menu.Show(new Point(a.Left + a.Width / 2, a.Top + a.Height / 6));
+            OpenPanel();
+            panel!.Location = new Point(a.Left + (a.Width-panel.Width)/2, a.Top + a.Height / 6);
         });
         steps.Enqueue(() =>
         {
-            Capture(menu.Bounds, Path.Combine(dir, "menu.png"));
-            menu.Close();
+            using var shot = new Bitmap(panel!.Width, panel.Height);
+            panel.DrawToBitmap(shot, panel.ClientRectangle);
+            shot.Save(Path.Combine(dir, "menu.png"), System.Drawing.Imaging.ImageFormat.Png);
+            panel.Close();
             ShowSettings();
             settings!.TopMost = true;
         });

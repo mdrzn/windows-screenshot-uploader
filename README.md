@@ -4,7 +4,7 @@ Take a screenshot on Windows, get a path you can paste straight into a remote Cl
 
 ![Platform](https://img.shields.io/badge/platform-Windows_10%2F11-blue.svg)
 ![License](https://img.shields.io/badge/license-GPLv3-blue.svg)
-![Version](https://img.shields.io/badge/version-2.1.1-orange.svg)
+![Version](https://img.shields.io/badge/version-2.1.2-orange.svg)
 
 > 🍎 **On a Mac?** The Mac equivalent is at [**mdrzn/claude-screenshot-uploader**](https://github.com/mdrzn/claude-screenshot-uploader).
 
@@ -59,15 +59,15 @@ powershell -ExecutionPolicy Bypass -File app\build.ps1   # -> dist\ScreenshotUpl
 
 ## 📸 Usage
 
-1. Open **Settings…** from the tray icon, add a server and click **Test**.
+1. Open **Options → Servers & shortcuts** from the tray icon, add a server and click **Test**.
 2. Take a screenshot — it's uploaded right away and the clipboard offers both the remote path and image.
 3. Paste the path into Claude Code.
 
 | To… | Do |
 |:--|:--|
-| Upload the image in the clipboard by hand | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>U</kbd>, or *Upload clipboard image* in the menu |
+| Upload the image in the clipboard by hand | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>U</kbd>, or *Upload* in the panel |
 | Re-copy a path | Click it under *Recent uploads* |
-| Switch server | *Server* in the menu |
+| Switch server | Click the server name at the top, then choose *Use for uploads* |
 | Stop uploading for a while | *Pause* in the menu (the icon turns gray) |
 | Start with Windows | *Start with Windows* in Settings |
 | Script it | `ScreenshotUploader.exe --upload`, `--pause`, `--resume`, `--toggle`, `--server <name>`, `--settings`, `--menu`, `--collect`, `--annotate`, `--quit` (sent to the running app) |
@@ -76,7 +76,7 @@ Only **new** images are uploaded: whatever is already in the clipboard when the 
 
 ### Workflow in 2.1
 
-Left-click the tray icon for **History**, **Statistics** and **Options**. Right-click for the classic quick menu. Pin the panel to keep it open while dragging files from Explorer, or click the folder icon to choose PNG, JPEG, BMP or GIF files. GIF imports use the first frame. Use **Explorer · Send to** to install or remove the shortcut for the current Windows user.
+Left-click or right-click the tray icon for **History**, **Statistics** and **Options**. Pin the panel to keep it open while dragging files from Explorer, or click **+** to choose PNG, JPEG, BMP or GIF files. GIF imports use the first frame. Use **Explorer · Send to** to install or remove the shortcut for the current Windows user.
 
 - **Collect** starts a group on the current server. Each screenshot uploads immediately. Starting while paused temporarily resumes capture until you finish. The clipboard lists successful paths in capture order, one per line. **Finish** copies the list again and closes the group. You can also select rows or copy the latest 2, 3 or 5 paths.
 - **Annotate** lets you add arrows, rectangles, highlights and solid black masks before uploading. Press Esc to discard. To edit an existing image, pause first, take a screenshot, then choose **Annotate**. A copy already sent to a server cannot be redacted this way.
